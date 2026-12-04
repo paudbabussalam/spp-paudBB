@@ -3,7 +3,7 @@ import { pasangKelolaAkun } from './akun.js';
 import { state, isAdmin } from '../lib/state.js';
 import { segarkanLayout } from '../app.js';
 import { h, rupiah, hariIni, tglIndo } from '../lib/format.js';
-import { dataForm, gagal, sukses, konfirmasi, denganLoading, tanya } from '../lib/ui.js';
+import { dataForm, gagal, sukses, konfirmasi, denganLoading, tanya, modal } from '../lib/ui.js';
 import { eksporBanyakSheet, unduhTeks } from '../lib/print.js';
 import { taSesudah, parseTA } from '../lib/semester.js';
 
@@ -84,14 +84,18 @@ export async function render(el) {
     <button class="btn merah" id="b-naik">Naik Tahun Ajaran</button>
   </div>
 
-  <div class="card mt" style="border:2px solid var(--merah-muda)">
-    <h2 style="color:var(--merah)">🗑 Hapus Data (Mulai dari Awal)</h2>
-    <p class="small">Gunakan untuk membersihkan data contoh/uji coba sebelum memasukkan data asli. <b>Akun pengguna dan pengaturan tidak ikut terhapus.</b> Buat backup dulu jika perlu.</p>
-    <div class="row">
-      <button class="btn garis" data-hapus="transaksi">Hapus semua transaksi saja</button>
-      <button class="btn merah" data-hapus="semua">Hapus semua siswa + transaksi</button>
+  <details class="card mt zona-bahaya">
+    <summary><b style="color:var(--merah)">⚠️ Zona Berbahaya — Hapus Data</b> <span class="small muted">(klik untuk membuka)</span></summary>
+    <div class="mt">
+      <p class="small">Gunakan hanya untuk membersihkan data contoh/uji coba sebelum memasukkan data asli. <b>Akun pengguna dan pengaturan tidak ikut terhapus.</b> Data yang sudah dihapus <b>tidak bisa dikembalikan</b> dari aplikasi.</p>
+      <div class="field">
+        <label class="check"><input type="radio" name="mode-hapus" value="transaksi" checked /> <span>Hapus semua <b>transaksi</b> saja (data siswa tetap)</span></label>
+        <label class="check"><input type="radio" name="mode-hapus" value="semua" /> <span>Hapus semua <b>siswa + transaksi</b> (NIS & kwitansi mulai dari awal)</span></label>
+      </div>
+      <label class="check mb"><input type="checkbox" id="hapus-backup" checked /> <span>Unduh backup Excel otomatis sebelum menghapus (disarankan)</span></label>
+      <button class="btn merah" id="b-hapus-lanjut">Lanjutkan…</button>
     </div>
-  </div>
+  </details>
 
   <div class="card mt">
     <div class="row between"><h2>Log Aktivitas</h2><button class="btn kecil polos" id="b-log">Tampilkan 100 terakhir</button></div>
@@ -158,22 +162,45 @@ export async function render(el) {
     } catch (e) { gagal(e); }
   });
 
-  el.querySelectorAll('[data-hapus]').forEach((b) => b.addEventListener('click', async () => {
-    const semua = b.dataset.hapus === 'semua';
-    const v = await tanya(semua ? 'Hapus Semua Siswa & Transaksi' : 'Hapus Semua Transaksi',
-      'Ketik HAPUS (huruf besar) untuk konfirmasi', {
-        ya: 'Hapus Permanen',
-        hint: semua
-          ? 'Semua data siswa, pembayaran SPP, uang masuk & seragam akan dihapus permanen. Nomor NIS & kwitansi mulai dari 001 lagi.'
-          : 'Semua pembayaran SPP, uang masuk & seragam akan dihapus permanen. Data siswa tetap ada.',
+  el.querySelector('#b-hapus-lanjut').addEventListener('click', async (ev) => {
+    const mode = el.querySelector('[name=mode-hapus]:checked').value;
+    const semua = mode === 'semua';
+    let data;
+    try { data = await denganLoading(ev.currentTarget, () => semuaTabel()); }
+    catch (e) { gagal(e); return; }
+    const nSiswa = data.siswa.length;
+    const nTrx = data.pembayaran_spp.length + data.pembayaran_lain.length;
+    const m = modal(`
+      <h2 style="color:var(--merah)">${semua ? 'Hapus Semua Siswa & Transaksi' : 'Hapus Semua Transaksi'}</h2>
+      <div class="alert merah">Yang akan dihapus permanen:
+        <ul style="margin:.4rem 0 0">${semua ? `<li><b>${nSiswa}</b> data siswa</li>` : ''}<li><b>${data.pembayaran_spp.length}</b> pembayaran SPP</li><li><b>${data.pembayaran_lain.length}</b> pembayaran uang masuk/seragam</li></ul></div>
+      <form autocomplete="off">
+        <div class="field"><label class="req">Ketik <b>HAPUS</b> (huruf besar)</label><input name="konf" autocomplete="off" autocapitalize="characters" /></div>
+        <div class="field"><label class="req">Kata sandi login Anda</label><input name="sandi" type="password" autocomplete="current-password" />
+          <div class="hint">Untuk memastikan yang menghapus benar-benar admin.</div></div>
+        <div class="aksi"><button type="button" class="btn polos" data-tutup>Batal</button><button class="btn merah" disabled>Hapus Permanen</button></div>
+      </form>`);
+    const f = m.el.querySelector('form');
+    const btn = f.querySelector('.btn.merah');
+    const cekSiap = () => { btn.disabled = !(f.konf.value.trim() === 'HAPUS' && f.sandi.value.length > 0); };
+    let sudahBackup = false; // backup cukup sekali walau kata sandi sempat salah
+    f.addEventListener('input', cekSiap);
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (btn.disabled) return;
+      denganLoading(btn, async () => {
+        try {
+          if (el.querySelector('#hapus-backup').checked && (nSiswa || nTrx) && !sudahBackup) {
+            await eksporBanyakSheet(data, `Backup sebelum hapus ${hariIni()}`);
+            sudahBackup = true;
+          }
+          const hasil = await hapusData(mode, 'HAPUS', f.sandi.value);
+          m.tutup();
+          sukses('Selesai: ' + hasil);
+        } catch (err) { gagal(err); f.sandi.value = ''; cekSiap(); }
       });
-    if (v === null) return;
-    if (v.trim() !== 'HAPUS') { gagal('Konfirmasi tidak sesuai. Tidak ada data yang dihapus.'); return; }
-    try {
-      const hasil = await hapusData(b.dataset.hapus, 'HAPUS');
-      sukses('Selesai: ' + hasil);
-    } catch (e) { gagal(e); }
-  }));
+    });
+  });
 
   el.querySelector('#b-log').addEventListener('click', async () => {
     const box = el.querySelector('#log');

@@ -106,7 +106,10 @@ Tekan **Nonaktifkan**. Akun tersebut tidak bisa login lagi, tetapi riwayat pemba
 Jika versi baru mengubah `supabase/schema.sql`, jalankan ulang **seluruh isi file itu** di Supabase SQL Editor. Proses ini aman: data yang sudah ada tidak hilang. Setelah itu buka aplikasi dan tekan **Ctrl+Shift+R** (atau muat ulang di HP).
 
 **Menghapus data contoh sebelum memasukkan data asli?**
-Login sebagai admin, buka Pengaturan → **Hapus Data (Mulai dari Awal)**. Pilih *Hapus semua transaksi saja* atau *Hapus semua siswa + transaksi*, lalu ketik `HAPUS` untuk konfirmasi. Akun pengguna dan pengaturan tidak ikut terhapus. Nomor NIS dan kwitansi dimulai lagi dari awal.
+Login sebagai admin, buka Pengaturan, lalu klik **⚠️ Zona Berbahaya — Hapus Data** untuk membukanya. Pilih *Hapus semua transaksi saja* atau *Hapus semua siswa + transaksi*, klik **Lanjutkan…**, ketik `HAPUS`, lalu masukkan **kata sandi login Anda**. Backup Excel otomatis terunduh sebelum data dihapus. Akun pengguna dan pengaturan tidak ikut terhapus. Nomor NIS dan kwitansi dimulai lagi dari awal.
+
+**Mengubah kelompok banyak siswa sekaligus?**
+Buka Data Siswa, centang siswa yang ingin diubah (atau centang kotak di judul tabel untuk memilih semua yang tampil). Akan muncul bar biru: pilih kelompok tujuan atau status baru, lalu klik **Terapkan**. Gunakan filter **— Belum ada kelompok —** untuk menemukan siswa yang kelompoknya masih kosong.
 
 **Salah input pembayaran?**
 Admin membuka kwitansi atau Detail Siswa → **Batal**, lalu mengisi alasannya. Pembatalan tercatat di Log Aktivitas.

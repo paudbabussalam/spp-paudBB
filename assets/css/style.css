@@ -110,7 +110,8 @@ label { display: block; font-weight: 700; font-size: .88rem; margin-bottom: .3re
 .req::after { content: ' *'; color: var(--merah); }
 input, select, textarea { font-family: inherit; font-size: max(16px, 1rem); width: 100%; padding: .65rem .75rem; border: 1.5px solid #D1D5DB; border-radius: 10px; background: #fff; color: var(--teks); min-height: 44px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--biru); box-shadow: 0 0 0 3px rgba(29,66,137,.15); }
-input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: var(--biru); vertical-align: middle; }
+input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height: 0; padding: 0; flex-shrink: 0; accent-color: var(--biru); vertical-align: middle; }
+.check { margin-bottom: .35rem; }
 .check { display: flex; gap: .5rem; align-items: center; font-weight: 600; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 1rem; }
 .hint { font-size: .8rem; color: var(--abu); margin-top: .2rem; }
@@ -336,3 +337,6 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
   h1 { font-size: 1.25rem; }
   .topbar b { font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+.zona-bahaya { border: 2px solid var(--merah-muda); }
+.zona-bahaya > summary { cursor: pointer; list-style: revert; padding: .2rem 0; }
