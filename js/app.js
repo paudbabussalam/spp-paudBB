@@ -123,12 +123,13 @@ async function tampilLogin() {
 async function muatDataAwal() {
   state.profil = await getProfil(state.session.user.id);
   if (!state.profil) throw new Error('Akun ini belum terdaftar sebagai petugas. Hubungi admin.');
+  if (state.profil.aktif === false) throw new Error('Akun ini dinonaktifkan. Hubungi admin.');
   state.pengaturan = await getPengaturan();
 }
 
 async function keluar() {
-  await sb.auth.signOut();
   state.session = null; state.profil = null;
+  await sb.auth.signOut();
   app.innerHTML = '';
   location.hash = '#/';
   tampilLogin();
@@ -168,8 +169,16 @@ async function mulai() {
   }
   window.addEventListener('hashchange', router);
   sb.auth.onAuthStateChange((ev, session) => {
-    if (ev === 'SIGNED_OUT') { state.session = null; }
-    else if (session) { state.session = session; }
+    if (ev === 'SIGNED_OUT') {
+      // termasuk saat sesi kedaluwarsa / token tidak bisa diperbarui: kembali ke halaman login
+      const tadinyaLogin = Boolean(state.session);
+      state.session = null; state.profil = null;
+      if (tadinyaLogin && document.getElementById('main')) {
+        app.innerHTML = '';
+        tampilLogin();
+        gagal('Sesi berakhir, silakan login ulang.');
+      }
+    } else if (session) { state.session = session; }
   });
   try {
     const { data } = await sb.auth.getSession();
