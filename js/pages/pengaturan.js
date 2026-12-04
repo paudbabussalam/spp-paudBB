@@ -1,4 +1,4 @@
-import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError } from '../lib/db.js';
+import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData } from '../lib/db.js';
 import { pasangKelolaAkun } from './akun.js';
 import { state, isAdmin } from '../lib/state.js';
 import { segarkanLayout } from '../app.js';
@@ -84,6 +84,15 @@ export async function render(el) {
     <button class="btn merah" id="b-naik">Naik Tahun Ajaran</button>
   </div>
 
+  <div class="card mt" style="border:2px solid var(--merah-muda)">
+    <h2 style="color:var(--merah)">🗑 Hapus Data (Mulai dari Awal)</h2>
+    <p class="small">Gunakan untuk membersihkan data contoh/uji coba sebelum memasukkan data asli. <b>Akun pengguna dan pengaturan tidak ikut terhapus.</b> Buat backup dulu jika perlu.</p>
+    <div class="row">
+      <button class="btn garis" data-hapus="transaksi">Hapus semua transaksi saja</button>
+      <button class="btn merah" data-hapus="semua">Hapus semua siswa + transaksi</button>
+    </div>
+  </div>
+
   <div class="card mt">
     <div class="row between"><h2>Log Aktivitas</h2><button class="btn kecil polos" id="b-log">Tampilkan 100 terakhir</button></div>
     <div id="log"></div>
@@ -148,6 +157,23 @@ export async function render(el) {
       location.hash = '#/pengaturan';
     } catch (e) { gagal(e); }
   });
+
+  el.querySelectorAll('[data-hapus]').forEach((b) => b.addEventListener('click', async () => {
+    const semua = b.dataset.hapus === 'semua';
+    const v = await tanya(semua ? 'Hapus Semua Siswa & Transaksi' : 'Hapus Semua Transaksi',
+      'Ketik HAPUS (huruf besar) untuk konfirmasi', {
+        ya: 'Hapus Permanen',
+        hint: semua
+          ? 'Semua data siswa, pembayaran SPP, uang masuk & seragam akan dihapus permanen. Nomor NIS & kwitansi mulai dari 001 lagi.'
+          : 'Semua pembayaran SPP, uang masuk & seragam akan dihapus permanen. Data siswa tetap ada.',
+      });
+    if (v === null) return;
+    if (v.trim() !== 'HAPUS') { gagal('Konfirmasi tidak sesuai. Tidak ada data yang dihapus.'); return; }
+    try {
+      const hasil = await hapusData(b.dataset.hapus, 'HAPUS');
+      sukses('Selesai: ' + hasil);
+    } catch (e) { gagal(e); }
+  }));
 
   el.querySelector('#b-log').addEventListener('click', async () => {
     const box = el.querySelector('#log');
