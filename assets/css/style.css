@@ -23,6 +23,8 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { overflow-x: hidden; }
 body { font-family: var(--font); color: var(--teks); background: #F5F7FB; font-size: 15px; line-height: 1.45; }
 a { color: var(--biru); }
 img { max-width: 100%; }
@@ -106,7 +108,7 @@ h3 { font-size: 1rem; }
 label { display: block; font-weight: 700; font-size: .88rem; margin-bottom: .3rem; color: #374151; }
 .field { margin-bottom: .85rem; }
 .req::after { content: ' *'; color: var(--merah); }
-input, select, textarea { font-family: inherit; font-size: 1rem; width: 100%; padding: .65rem .75rem; border: 1.5px solid #D1D5DB; border-radius: 10px; background: #fff; color: var(--teks); min-height: 44px; }
+input, select, textarea { font-family: inherit; font-size: max(16px, 1rem); width: 100%; padding: .65rem .75rem; border: 1.5px solid #D1D5DB; border-radius: 10px; background: #fff; color: var(--teks); min-height: 44px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--biru); box-shadow: 0 0 0 3px rgba(29,66,137,.15); }
 input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: var(--biru); vertical-align: middle; }
 .check { display: flex; gap: .5rem; align-items: center; font-weight: 600; }
@@ -322,3 +324,15 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .grid > .card + .card, .grid > * + .card { margin-top: 0; }
 /* Mirror kamera scan (hanya tampilan; pemindaian QR tidak terpengaruh) */
 #qr-reader.mirror video { transform: scaleX(-1); }
+
+/* HP: cegah isi kartu/angka panjang mendorong lebar halaman */
+.grid > * { min-width: 0; }
+.stat .value { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .stat .value { font-size: 1.2rem; }
+  .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .stat { padding: .75rem; }
+  .page-head .btn.besar { width: 100%; justify-content: center; }
+  h1 { font-size: 1.25rem; }
+  .topbar b { font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}

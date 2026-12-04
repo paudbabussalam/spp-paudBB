@@ -217,6 +217,7 @@ create trigger trg_set_nis before insert on public.siswa
 create or replace function public.catat_log() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  if current_setting('app.hapus_massal', true) = '1' then return coalesce(new, old); end if;
   insert into public.log_aktivitas (user_id, aksi, tabel, data)
   values (auth.uid(), tg_op, tg_table_name,
           case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end);
@@ -514,6 +515,34 @@ begin
   values (auth.uid(), 'HAPUS_AKUN', 'profil', v_nama);
 end $$;
 
+-- Hapus data untuk mulai dari awal (khusus admin). Akun & pengaturan TIDAK ikut terhapus.
+--   'transaksi' : semua pembayaran SPP, uang masuk, seragam (data siswa tetap)
+--   'semua'     : semua siswa + semua transaksi + nomor urut NIS/kwitansi kembali ke awal
+create or replace function public.hapus_data(p_mode text, p_konfirmasi text)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare n_siswa int := 0; n_spp int; n_lain int;
+begin
+  if not public.is_admin() then raise exception 'Hanya admin.'; end if;
+  if p_konfirmasi is distinct from 'HAPUS' then raise exception 'Ketik HAPUS untuk konfirmasi.'; end if;
+  if p_mode not in ('transaksi','semua') then raise exception 'Pilihan tidak valid.'; end if;
+  perform set_config('app.hapus_massal', '1', true);
+  delete from public.pembayaran_lain where true; get diagnostics n_lain = row_count;
+  delete from public.pembayaran_spp  where true; get diagnostics n_spp  = row_count;
+  if p_mode = 'semua' then
+    delete from public.tagihan_lain where true;
+    delete from public.siswa where true; get diagnostics n_siswa = row_count;
+    delete from public.nomor_urut where true;
+  else
+    delete from public.nomor_urut where kunci like 'KW-%';
+  end if;
+  perform set_config('app.hapus_massal', '0', true);
+  insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
+  values (auth.uid(), 'HAPUS_DATA', p_mode,
+          format('%s siswa, %s pembayaran SPP, %s pembayaran uang masuk/seragam dihapus', n_siswa, n_spp, n_lain));
+  return format('%s siswa, %s pembayaran SPP, %s pembayaran uang masuk/seragam dihapus.', n_siswa, n_spp, n_lain);
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 5. VIEW LAPORAN (bisa dibuka di Supabase Table Editor)
 -- ---------------------------------------------------------------------
@@ -624,7 +653,10 @@ grant execute on function
   public.bayar_spp(uuid,jsonb,date,text), public.bayar_lain(uuid,text,int,date,text),
   public.batal_kwitansi(text,text), public.naik_tahun_ajaran(), public.ganti_qr(uuid),
   public.daftar_akun(), public.buat_akun(text,text,text,text), public.reset_sandi_akun(uuid,text),
-  public.atur_status_akun(uuid,boolean), public.hapus_akun(uuid)
+  public.atur_status_akun(uuid,boolean), public.hapus_akun(uuid), public.hapus_data(text,text)
 to authenticated;
 -- Fungsi internal: hanya dipakai dari dalam fungsi lain
 revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date) from authenticated;
+
+-- Minta Supabase (PostgREST) langsung mengenali fungsi baru
+notify pgrst, 'reload schema';
