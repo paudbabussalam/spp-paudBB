@@ -86,6 +86,15 @@ export async function tambahSiswa(data) {
 export async function tambahBanyakSiswa(rows) {
   return cek(await sb.from('siswa').insert(rows).select());
 }
+export async function ubahBanyakSiswa(ids, data) {
+  if (!ids.length) return [];
+  // dikirim per 100 id agar alamat permintaan tidak terlalu panjang
+  const hasil = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    hasil.push(...cek(await sb.from('siswa').update(data).in('id', ids.slice(i, i + 100)).select('id')));
+  }
+  return hasil;
+}
 export async function ubahSiswa(id, data) {
   return cek(await sb.from('siswa').update(data).eq('id', id).select().single());
 }
@@ -154,7 +163,7 @@ export const buatAkun = (email, password, nama, peran) =>
 export const resetSandiAkun = (id, password) => rpc('reset_sandi_akun', { p_user_id: id, p_password: password });
 export const aturStatusAkun = (id, aktif) => rpc('atur_status_akun', { p_user_id: id, p_aktif: aktif });
 export const hapusAkun = (id) => rpc('hapus_akun', { p_user_id: id });
-export const hapusData = (mode, konfirmasi) => rpc('hapus_data', { p_mode: mode, p_konfirmasi: konfirmasi });
+export const hapusData = (mode, konfirmasi, sandi) => rpc('hapus_data', { p_mode: mode, p_konfirmasi: konfirmasi, p_sandi: sandi });
 
 export async function logAktivitas(n = 100) {
   return cek(await sb.from('log_aktivitas').select('*').order('created_at', { ascending: false }).limit(n));

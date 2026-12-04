@@ -518,14 +518,20 @@ end $$;
 -- Hapus data untuk mulai dari awal (khusus admin). Akun & pengaturan TIDAK ikut terhapus.
 --   'transaksi' : semua pembayaran SPP, uang masuk, seragam (data siswa tetap)
 --   'semua'     : semua siswa + semua transaksi + nomor urut NIS/kwitansi kembali ke awal
-create or replace function public.hapus_data(p_mode text, p_konfirmasi text)
+-- Pengaman: wajib ketik HAPUS dan memasukkan kata sandi login admin (diperiksa di server).
+drop function if exists public.hapus_data(text, text);
+create or replace function public.hapus_data(p_mode text, p_konfirmasi text, p_sandi text)
 returns text
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions, auth as $$
 declare n_siswa int := 0; n_spp int; n_lain int;
 begin
   if not public.is_admin() then raise exception 'Hanya admin.'; end if;
   if p_konfirmasi is distinct from 'HAPUS' then raise exception 'Ketik HAPUS untuk konfirmasi.'; end if;
   if p_mode not in ('transaksi','semua') then raise exception 'Pilihan tidak valid.'; end if;
+  if not exists (select 1 from auth.users
+                 where id = auth.uid() and encrypted_password = crypt(coalesce(p_sandi, ''), encrypted_password)) then
+    raise exception 'Kata sandi salah. Tidak ada data yang dihapus.';
+  end if;
   perform set_config('app.hapus_massal', '1', true);
   delete from public.pembayaran_lain where true; get diagnostics n_lain = row_count;
   delete from public.pembayaran_spp  where true; get diagnostics n_spp  = row_count;
@@ -653,7 +659,7 @@ grant execute on function
   public.bayar_spp(uuid,jsonb,date,text), public.bayar_lain(uuid,text,int,date,text),
   public.batal_kwitansi(text,text), public.naik_tahun_ajaran(), public.ganti_qr(uuid),
   public.daftar_akun(), public.buat_akun(text,text,text,text), public.reset_sandi_akun(uuid,text),
-  public.atur_status_akun(uuid,boolean), public.hapus_akun(uuid), public.hapus_data(text,text)
+  public.atur_status_akun(uuid,boolean), public.hapus_akun(uuid), public.hapus_data(text,text,text)
 to authenticated;
 -- Fungsi internal: hanya dipakai dari dalam fungsi lain
 revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date) from authenticated;

@@ -1,8 +1,8 @@
-import { daftarSiswa, sppTA, tambahBanyakSiswa } from '../lib/db.js';
+import { daftarSiswa, sppTA, tambahBanyakSiswa, ubahBanyakSiswa } from '../lib/db.js';
 import { state } from '../lib/state.js';
 import { h, tglIndo, debounce, hariIni } from '../lib/format.js';
 import { petaBayar, bulanTA, statusBulan } from '../lib/semester.js';
-import { modal, gagal, sukses, denganLoading } from '../lib/ui.js';
+import { modal, gagal, sukses, denganLoading, konfirmasi } from '../lib/ui.js';
 import { libXLSX } from '../lib/libs.js';
 import { eksporExcel } from '../lib/print.js';
 
@@ -34,25 +34,46 @@ export async function render(el, _p, query) {
   <div class="card">
     <div class="row mb">
       <input id="cari" class="grow" type="search" placeholder="🔍 Cari nama anak, nama wali, atau NIS…" value="${h(query.q || '')}" style="min-width:220px" />
-      <select id="f-kel" style="width:auto"><option value="">Semua kelompok</option>${kelompokAda.map((k) => `<option>${h(k)}</option>`).join('')}</select>
+      <select id="f-kel" style="width:auto"><option value="">Semua kelompok</option>${kelompokAda.map((k) => `<option>${h(k)}</option>`).join('')}<option value="__kosong">— Belum ada kelompok —</option></select>
       <select id="f-st" style="width:auto">
         <option value="aktif">Aktif</option><option value="lulus">Lulus</option><option value="keluar">Keluar</option><option value="">Semua status</option>
       </select>
     </div>
+    <div id="aksi-massal" class="alert biru row hidden" style="position:sticky;top:0;z-index:6;gap:.6rem">
+      <b><span id="n-centang">0</span> siswa dipilih</b>
+      <select id="m-aksi" style="width:auto;min-width:200px">
+        <option value="">— Pilih tindakan —</option>
+        <optgroup label="Pindahkan ke kelompok">${kelompokAda.map((k) => `<option value="kel:${h(k)}">${h(k)}</option>`).join('')}<option value="kel:">(Kosongkan kelompok)</option></optgroup>
+        <optgroup label="Ubah status"><option value="st:aktif">Aktif</option><option value="st:lulus">Lulus</option><option value="st:keluar">Keluar</option></optgroup>
+      </select>
+      <button class="btn kecil" id="m-terapkan">Terapkan</button>
+      <button class="btn kecil polos" id="m-batal">Batal pilih</button>
+    </div>
     <div class="table-wrap"><table class="tbl">
-      <thead><tr><th>NIS</th><th>Nama Anak</th><th>Nama Wali</th><th>Kelompok</th><th>SPP</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th style="width:36px"><input type="checkbox" id="cek-semua" title="Pilih semua yang tampil" aria-label="Pilih semua" /></th><th>NIS</th><th>Nama Anak</th><th>Nama Wali</th><th>Kelompok</th><th>SPP</th><th>Status</th><th></th></tr></thead>
       <tbody id="tb"></tbody>
     </table></div>
   </div>`;
 
   const tb = el.querySelector('#tb');
+  const dipilih = new Set();
+  let tampilIds = [];
+  const perbaruiAksi = () => {
+    el.querySelector('#n-centang').textContent = dipilih.size;
+    el.querySelector('#aksi-massal').classList.toggle('hidden', dipilih.size === 0);
+    const semua = el.querySelector('#cek-semua');
+    const nTampil = tampilIds.filter((id) => dipilih.has(id)).length;
+    semua.checked = tampilIds.length > 0 && nTampil === tampilIds.length;
+    semua.indeterminate = nTampil > 0 && nTampil < tampilIds.length;
+  };
   const tampil = () => {
     const q = el.querySelector('#cari').value.trim().toLowerCase();
     const kel = el.querySelector('#f-kel').value;
     const st = el.querySelector('#f-st').value;
     const list = siswa.filter((s) =>
       (!q || [s.nama_anak, s.nama_wali, s.nis, s.nama_panggilan].some((v) => String(v || '').toLowerCase().includes(q))) &&
-      (!kel || s.kelompok === kel) && (!st || s.status === st));
+      (!kel || (kel === '__kosong' ? !s.kelompok : s.kelompok === kel)) && (!st || s.status === st));
+    tampilIds = list.map((s) => s.id);
     tb.innerHTML = list.length ? list.map((s) => {
       const t = tunggak.get(s.id);
       const sppBadge = s.status !== 'aktif' ? '<span class="badge abu">-</span>'
@@ -60,16 +81,48 @@ export async function render(el, _p, query) {
           : t.length ? `<span class="badge merah">Nunggak ${t.length} bln</span>` : '<span class="badge hijau">Lancar</span>');
       const stBadge = { aktif: 'hijau', lulus: 'biru', keluar: 'abu' }[s.status];
       return `<tr class="klik" data-id="${s.id}">
+        <td data-stop><input type="checkbox" data-cek="${s.id}" ${dipilih.has(s.id) ? 'checked' : ''} aria-label="Pilih ${h(s.nama_anak)}" /></td>
         <td class="nowrap">${h(s.nis)}</td><td><b>${h(s.nama_anak)}</b>${s.nama_panggilan ? `<div class="small muted">${h(s.nama_panggilan)}</div>` : ''}</td>
         <td>${h(s.nama_wali)}</td><td>${h(s.kelompok || '-')}</td><td>${sppBadge}</td>
         <td><span class="badge ${stBadge}">${h(s.status)}</span></td>
         <td class="nowrap"><a class="btn kecil oranye" href="#/bayar/${s.id}" data-stop>Bayar</a></td></tr>`;
-    }).join('') : '<tr><td colspan="7" class="empty">Tidak ada data. Tambahkan siswa atau ubah filter.</td></tr>';
+    }).join('') : '<tr><td colspan="8" class="empty">Tidak ada data. Tambahkan siswa atau ubah filter.</td></tr>';
+    perbaruiAksi();
   };
   tampil();
   el.querySelector('#cari').addEventListener('input', debounce(tampil, 150));
   el.querySelector('#f-kel').addEventListener('change', tampil);
   el.querySelector('#f-st').addEventListener('change', tampil);
+  tb.addEventListener('change', (e) => {
+    const c = e.target.closest('[data-cek]');
+    if (!c) return;
+    if (c.checked) dipilih.add(c.dataset.cek); else dipilih.delete(c.dataset.cek);
+    perbaruiAksi();
+  });
+  el.querySelector('#cek-semua').addEventListener('change', (e) => {
+    tampilIds.forEach((id) => (e.target.checked ? dipilih.add(id) : dipilih.delete(id)));
+    tampil();
+  });
+  el.querySelector('#m-batal').addEventListener('click', () => { dipilih.clear(); tampil(); });
+  el.querySelector('#m-terapkan').addEventListener('click', async (e) => {
+    const btn = e.currentTarget; // simpan sekarang: setelah 'await', e.currentTarget menjadi null
+    const aksi = el.querySelector('#m-aksi').value;
+    if (!aksi) { gagal('Pilih tindakan terlebih dahulu.'); return; }
+    const [jenis, nilai] = [aksi.slice(0, aksi.indexOf(':')), aksi.slice(aksi.indexOf(':') + 1)];
+    const nama = siswa.filter((x) => dipilih.has(x.id)).map((x) => x.nama_anak);
+    const teks = jenis === 'kel' ? (nilai ? `dipindahkan ke <b>${h(nilai)}</b>` : 'dikosongkan kelompoknya') : `diubah statusnya menjadi <b>${h(nilai)}</b>`;
+    const ok = await konfirmasi('Ubah Sekaligus', `<p><b>${nama.length} siswa</b> akan ${teks}:</p>
+      <p class="small muted" style="max-height:160px;overflow:auto">${nama.map(h).join(', ')}</p>`, { ya: 'Ya, Terapkan' });
+    if (!ok) return;
+    denganLoading(btn, async () => {
+      try {
+        const data = jenis === 'kel' ? { kelompok: nilai || null } : { status: nilai };
+        const hasil = await ubahBanyakSiswa([...dipilih], data);
+        sukses(`${hasil.length} siswa berhasil diubah.`);
+        location.hash = '#/siswa?r=' + Date.now();
+      } catch (err) { gagal(err); }
+    });
+  });
   tb.addEventListener('click', (e) => {
     if (e.target.closest('[data-stop]')) return;
     const tr = e.target.closest('tr[data-id]');

@@ -29,7 +29,8 @@ export function modal(html, { lebar = false, onClose } = {}) {
   bg.addEventListener('mousedown', (e) => { if (e.target === bg) tutup(); });
   bg.querySelectorAll('[data-tutup]').forEach((b) => b.addEventListener('click', tutup));
   const first = bg.querySelector('input, select, textarea, button.btn:not(.polos)');
-  if (first) setTimeout(() => first.focus(), 30);
+  // jangan rebut fokus jika pengguna sudah mengklik/mengetik di dalam jendela
+  if (first) setTimeout(() => { if (!bg.contains(document.activeElement)) first.focus(); }, 30);
   return { el: bg.firstElementChild, tutup };
 }
 
