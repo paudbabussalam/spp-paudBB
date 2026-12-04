@@ -1,0 +1,129 @@
+# Sistem Pencatatan SPP — PAUD Babussalam Dusun Mangsit
+
+Aplikasi web untuk mencatat pembayaran **SPP bulanan (Rp 40.000)**, **uang masuk**, dan **seragam**. Aplikasi ini bisa mencetak **kartu SPP per semester ber-QR code** dan membuat **laporan berkop resmi** PAUD Babussalam.
+
+- **Hosting gratis:** GitHub Pages
+- **Database & login:** Supabase (gratis)
+- **Tanpa instalasi/build:** cukup HTML + JavaScript; bisa dibuka di HP dan laptop
+
+---
+
+## ✨ Fitur
+
+| Fitur | Keterangan |
+|---|---|
+| Data siswa | Tambah, ubah, cari, filter, ekspor Excel, **import dari Excel** (template tersedia) |
+| SPP bulanan | Grid 12 bulan (Semester 1: Juli–Desember, Semester 2: Januari–Juni); bisa bayar beberapa bulan sekaligus. Tiap bulan hanya bisa lunas sekali |
+| Keringanan | Nominal SPP khusus atau **bebas SPP**, wajib dengan keterangan |
+| Uang masuk & seragam | Sekali bayar saat masuk; **boleh dicicil**; nominal diatur di Pengaturan |
+| Kwitansi | Nomor otomatis `KW/BBS/2026/12/0001`, terbilang, cetak A5 atau **printer thermal 58 mm**, **kirim bukti ke WhatsApp wali** |
+| **Kartu SPP + QR** | Per anak per semester, berisi nama anak & wali. Cetak 2 kartu per A4 atau 1 per A5; versi kosong (diisi tangan) atau terisi (cap LUNAS) |
+| **Scan QR** | Kamera HP memindai kartu, lalu halaman pembayaran anak langsung terbuka. Tersedia juga input NIS manual |
+| Laporan berkop | Pemasukan (rentang tanggal), Rekap SPP per semester, Tunggakan (+ pengingat WA), Uang Masuk & Seragam, Laporan Tahunan. Bisa **Cetak / PDF / Excel** |
+| Keamanan | Login wajib. **Petugas** hanya bisa mencatat pembayaran, tidak bisa mengubah/menghapus. **Admin** bisa membatalkan (wajib alasan) dan mengatur semuanya. Semua tindakan tercatat di log |
+| Lainnya | Naik tahun ajaran otomatis, backup Excel/JSON, ganti QR jika kartu hilang |
+
+---
+
+## 🚀 Cara Pemasangan (sekali saja, ±20 menit)
+
+### Langkah 1 — Buat database di Supabase
+1. Daftar/masuk di <https://supabase.com>, lalu klik **New project**.
+   Isi nama (misal `spp-babussalam`), buat password database, pilih region **Southeast Asia (Singapore)**.
+2. Setelah project siap, buka menu **SQL Editor → New query**.
+3. Buka file [`supabase/schema.sql`](supabase/schema.sql), salin **seluruh isinya**, tempel, lalu klik **Run**. Harus muncul *Success*.
+4. *(Opsional, untuk uji coba)* Jalankan juga [`supabase/seed.sql`](supabase/seed.sql) untuk 5 siswa contoh.
+
+### Langkah 2 — Atur login
+1. Buka **Authentication → Sign In / Providers**, lalu **matikan** *Allow new users to sign up* (agar orang lain tidak bisa mendaftar sendiri).
+2. Buka **Authentication → Users → Add user → Create new user**. Isi email & password, lalu **centang "Auto Confirm User"**.
+3. **Akun pertama otomatis menjadi Admin.** Akun berikutnya otomatis menjadi Petugas (perannya bisa diubah di menu Pengaturan).
+
+### Langkah 3 — Ambil kunci Supabase
+Buka **Project Settings → API** (atau **Data API**), lalu catat:
+- **Project URL**, contoh: `https://abcdxyz.supabase.co`
+- **anon / public key** (bukan `service_role`!)
+
+> Anon key memang aman dipasang di situs publik. Keamanan data dijaga oleh *Row Level Security* yang sudah diatur di `schema.sql`.
+
+### Langkah 4 — Unggah ke GitHub
+1. Buat repository baru di GitHub, misal `spp-paud-babussalam`.
+2. Unggah semua file proyek ini (lewat tombol **Add file → Upload files**, atau `git push`).
+
+### Langkah 5 — Isi Secrets
+Di repository: **Settings → Secrets and variables → Actions → New repository secret**, lalu buat dua secret:
+
+| Name | Value |
+|---|---|
+| `SUPABASE_URL` | Project URL dari Langkah 3 |
+| `SUPABASE_ANON_KEY` | anon key dari Langkah 3 |
+
+### Langkah 6 — Aktifkan GitHub Pages
+1. **Settings → Pages → Build and deployment → Source:** pilih **GitHub Actions**.
+2. Buka tab **Actions**, pilih *Deploy ke GitHub Pages*, lalu **Run workflow** (atau cukup push perubahan apa saja).
+3. Setelah selesai (centang hijau), aplikasi bisa dibuka di `https://<username>.github.io/spp-paud-babussalam/`.
+
+### Langkah 7 — Pengaturan awal di aplikasi
+Login sebagai admin, lalu buka **Pengaturan**:
+- Isi **nama Kepala PAUD** dan **Bendahara** (muncul di kartu, kwitansi, dan laporan).
+- Isi **nominal Uang Masuk** dan **Seragam**.
+- Periksa **Tahun Ajaran Aktif** dan **Daftar Kelompok** (misal `Kelompok A, Kelompok B`).
+
+Selesai! 🎉
+
+---
+
+## 📖 Cara Pakai Sehari-hari
+
+1. **Tambah siswa** (Data Siswa → Tambah, atau Import Excel). Untuk siswa baru, aplikasi menawarkan langsung mencatat uang masuk & seragam.
+2. **Cetak kartu SPP** (menu Cetak Kartu SPP), lalu pilih semester dan kelompok, kemudian Cetak. Bagikan kartu ke wali.
+3. **Saat wali membayar:** tekan **📷 SCAN KARTU SPP**, arahkan kamera ke QR, ketuk bulan yang dibayar, lalu **Simpan**. Kwitansi muncul dan bisa dicetak atau dikirim ke WA wali.
+4. **Akhir bulan:** buka Laporan, lalu Cetak/PDF/Excel. Gunakan tab *Tunggakan* untuk mengirim pengingat WA.
+5. **Awal tahun ajaran baru (Juli):** buat backup dulu, lalu Pengaturan → **Naik Tahun Ajaran**. Setelah itu cetak kartu semester baru.
+
+---
+
+## ❓ Pertanyaan Umum
+
+**Kamera tidak menyala saat scan?**
+Kamera hanya berfungsi di alamat `https://` (GitHub Pages sudah https). Izinkan akses kamera di browser. Jika tetap tidak bisa, ketik NIS di kolom bawah.
+
+**Kartu SPP hilang?**
+Buka Detail Siswa → **Buat Ulang QR** (admin), lalu cetak ulang kartunya. QR pada kartu lama otomatis tidak berlaku.
+
+**Salah input pembayaran?**
+Admin membuka kwitansi atau Detail Siswa → **Batal**, lalu mengisi alasannya. Pembatalan tercatat di Log Aktivitas.
+
+**Mengganti logo?**
+Ganti file `assets/logo.png` (PNG persegi, latar putih), lalu push ke GitHub.
+
+**SPP naik tahun depan?**
+Ubah nominal SPP di Pengaturan. Pembayaran lama tidak berubah.
+
+**Mencoba di komputer sendiri (tanpa GitHub)?**
+Salin `config.example.js` menjadi `config.js` dan isi kuncinya. Jalankan `python3 -m http.server 8000` di folder proyek, lalu buka `http://localhost:8000`.
+
+---
+
+## 🗂️ Struktur Proyek
+
+```
+├── index.html              Halaman utama
+├── config.example.js       Contoh konfigurasi (config.js dibuat otomatis saat deploy)
+├── assets/                 Logo, favicon, CSS (warna dari logo PAUD)
+├── js/
+│   ├── app.js              Login, tata letak, navigasi
+│   ├── lib/                Koneksi database, format Rupiah/tanggal, semester, cetak/PDF/Excel, template kartu & kwitansi
+│   └── pages/              Beranda, Siswa, Pembayaran, Kwitansi, Scan, Kartu, Laporan, Pengaturan
+├── supabase/
+│   ├── schema.sql          Tabel, keamanan (RLS), fungsi transaksi, view laporan
+│   └── seed.sql            Data contoh (opsional)
+└── .github/workflows/deploy.yml   Deploy otomatis ke GitHub Pages
+```
+
+## 🔒 Catatan Keamanan
+
+- Pembayaran hanya bisa ditambahkan lewat fungsi database (`bayar_spp`, `bayar_lain`). Nominalnya dihitung oleh server, jadi tidak bisa dimanipulasi dari browser.
+- Petugas tidak bisa mengubah atau menghapus pembayaran. Pembatalan hanya oleh admin melalui `batal_kwitansi` dan wajib disertai alasan.
+- QR kartu hanya berisi kode acak (`B:<token>`), **tanpa data pribadi anak**.
+- Lakukan **backup** rutin dari menu Pengaturan.
