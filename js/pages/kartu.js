@@ -1,7 +1,7 @@
 import { daftarSiswa, sppTA } from '../lib/db.js';
 import { state } from '../lib/state.js';
 import { h } from '../lib/format.js';
-import { semesterSekarang, taSesudah, taSebelum, petaBayar, labelSemester } from '../lib/semester.js';
+import { semesterSekarang, taSesudah, taSebelum, petaBayar, labelSemester, bulanSemester, kunciBulan } from '../lib/semester.js';
 import { kartuHTML } from '../lib/doc.js';
 import { qrSVG, isiQRKartu } from '../lib/libs.js';
 import { cetak, unduhPDF } from '../lib/print.js';
@@ -49,6 +49,7 @@ export async function render(el, _p, query) {
   </div>
   <div class="card mt">
     <div class="row between"><h2>Pratinjau</h2><span class="small muted" id="info"></span></div>
+    <div id="catatan"></div>
     <div class="preview-area" id="prev"></div>
   </div>`;
 
@@ -69,7 +70,7 @@ export async function render(el, _p, query) {
     const id = ++token;
     const list = semua.filter((s) => pilih.has(s.id)).sort((a, b) => (a.kelompok || '').localeCompare(b.kelompok || '') || a.nama_anak.localeCompare(b.nama_anak));
     el.querySelector('#n-pilih').textContent = pilih.size;
-    if (!list.length) { prev.innerHTML = '<div class="empty" style="background:#fff;border-radius:12px">Pilih minimal satu siswa.</div>'; el.querySelector('#info').textContent = ''; return; }
+    if (!list.length) { prev.innerHTML = '<div class="empty" style="background:#fff;border-radius:12px">Pilih minimal satu siswa.</div>'; el.querySelector('#info').textContent = ''; el.querySelector('#catatan').innerHTML = ''; return; }
     prev.innerHTML = loadingHTML;
     try {
       let peta = null;
@@ -88,7 +89,17 @@ export async function render(el, _p, query) {
       for (let i = 0; i < kartu.length; i += per) {
         html += `<div class="paper ${per === 2 ? 'sheet2' : 'sheet1'}">${kartu.slice(i, i + per).join('')}</div>`;
       }
+      let catatan = '';
+      if (peta) {
+        // hitung bulan lunas pada semester ini untuk siswa yang dipilih
+        const bln = bulanSemester(opsi.ta, opsi.semester).map((b) => kunciBulan(b.bulan, b.tahun));
+        const nLunas = list.reduce((a, s) => a + bln.filter((k) => peta.get(s.id)?.has(k)).length, 0);
+        catatan = nLunas
+          ? `<div class="alert biru">✅ ${nLunas} bulan lunas diberi cap <b>LUNAS</b> beserta tanggal bayarnya.</div>`
+          : `<div class="alert">Belum ada pembayaran SPP yang tercatat untuk siswa terpilih di ${labelSemester(opsi.semester)} TA ${h(opsi.ta)}, jadi kartu terisi masih sama dengan kartu kosong. Cap <b>LUNAS</b> akan muncul otomatis setelah pembayaran dicatat (menu Scan / Pembayaran).</div>`;
+      }
       prev.innerHTML = html;
+      el.querySelector('#catatan').innerHTML = catatan;
       el.querySelector('#info').textContent = `${list.length} kartu · ${Math.ceil(list.length / per)} lembar ${per === 2 ? 'A4' : 'A5'}`;
     } catch (e) {
       prev.innerHTML = '';
