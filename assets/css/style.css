@@ -320,3 +320,5 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
   table.doc tr { page-break-inside: avoid; }
 }
 .grid > .card + .card, .grid > * + .card { margin-top: 0; }
+/* Mirror kamera scan (hanya tampilan; pemindaian QR tidak terpengaruh) */
+#qr-reader.mirror video { transform: scaleX(-1); }
