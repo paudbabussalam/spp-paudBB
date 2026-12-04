@@ -15,7 +15,7 @@ export function render(app) {
         <div class="field"><label for="pass">Kata Sandi</label>
           <input id="pass" name="pass" type="password" required autocomplete="current-password" /></div>
         <button class="btn besar penuh" type="submit">Masuk</button>
-        <p class="hint center mt">Akun dibuat oleh admin di Supabase.</p>
+        <p class="hint center mt">Belum punya akun atau lupa kata sandi? Hubungi admin sekolah.</p>
       </form>
     </div>
   </div>`;

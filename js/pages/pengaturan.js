@@ -1,15 +1,15 @@
-import { sb, simpanPengaturan, daftarProfil, ubahProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError } from '../lib/db.js';
+import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError } from '../lib/db.js';
+import { pasangKelolaAkun } from './akun.js';
 import { state, isAdmin } from '../lib/state.js';
 import { segarkanLayout } from '../app.js';
 import { h, rupiah, hariIni, tglIndo } from '../lib/format.js';
 import { dataForm, gagal, sukses, konfirmasi, denganLoading, tanya } from '../lib/ui.js';
 import { eksporBanyakSheet, unduhTeks } from '../lib/print.js';
-import { taSesudah } from '../lib/semester.js';
+import { taSesudah, parseTA } from '../lib/semester.js';
 
 export async function render(el) {
   const p = state.pengaturan;
   const admin = isAdmin();
-  const profil = admin ? await daftarProfil() : [];
 
   el.innerHTML = `
   <div class="page-head"><div><h1>⚙️ Pengaturan & Menu Lainnya</h1><p class="muted">Masuk sebagai <b>${h(state.profil.nama)}</b> (${admin ? 'Admin' : 'Petugas'})</p></div></div>
@@ -67,15 +67,7 @@ export async function render(el) {
     <button class="btn">💾 Simpan Biaya</button>
   </form>
 
-  <div class="card mt">
-    <h2>Pengguna Aplikasi</h2>
-    <p class="small muted">Akun baru dibuat di <b>Supabase → Authentication → Users → Add user</b>. Setelah itu akun otomatis muncul di sini sebagai Petugas.</p>
-    <div class="table-wrap"><table class="tbl"><thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th></th></tr></thead>
-      <tbody>${profil.map((u) => `<tr><td>${h(u.nama)}</td><td>${h(u.email || '-')}</td>
-        <td><select data-peran="${u.id}" style="width:auto" ${u.id === state.profil.id ? 'disabled title="Tidak bisa mengubah peran sendiri"' : ''}>
-          <option value="petugas" ${u.peran === 'petugas' ? 'selected' : ''}>Petugas</option><option value="admin" ${u.peran === 'admin' ? 'selected' : ''}>Admin</option></select></td>
-        <td><button class="btn kecil polos" data-nama="${u.id}">Ubah Nama</button></td></tr>`).join('')}</tbody></table></div>
-  </div>
+  <div class="card mt" id="kelola-akun"></div>
 
   <div class="card mt">
     <h2>Backup Data</h2>
@@ -122,6 +114,8 @@ export async function render(el) {
   simpan(el.querySelector('#f-biaya'), (d) => {
     const kel = String(d.daftar_kelompok || '').split(',').map((x) => x.trim()).filter(Boolean);
     if (!kel.length) throw new Error('Minimal satu kelompok.');
+    const ta = parseTA(d.tahun_ajaran_aktif);
+    if (!/^\d{4}\/\d{4}$/.test(d.tahun_ajaran_aktif || '') || ta.th2 !== ta.th1 + 1) throw new Error('Tahun ajaran harus seperti 2026/2027 (tahun kedua = tahun pertama + 1).');
     return {
       nominal_spp: parseInt(d.nominal_spp, 10) || 0,
       nominal_uang_masuk: parseInt(d.nominal_uang_masuk, 10) || 0,
@@ -131,17 +125,7 @@ export async function render(el) {
     };
   });
 
-  el.querySelectorAll('[data-peran]').forEach((s) => s.addEventListener('change', async () => {
-    try { await ubahProfil(s.dataset.peran, { peran: s.value }); sukses('Peran diperbarui.'); }
-    catch (e) { gagal(e); }
-  }));
-  el.querySelectorAll('[data-nama]').forEach((b) => b.addEventListener('click', async () => {
-    const u = profil.find((x) => x.id === b.dataset.nama);
-    const v = await tanya('Ubah Nama Pengguna', 'Nama', { nilai: u.nama });
-    if (!v || !v.trim()) return;
-    try { await ubahProfil(u.id, { nama: v.trim() }); sukses('Nama diperbarui.'); await segarkanLayout(); location.hash = '#/pengaturan'; }
-    catch (e) { gagal(e); }
-  }));
+  pasangKelolaAkun(el.querySelector('#kelola-akun'));
 
   el.querySelector('#b-bk-xls').addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
     try { await eksporBanyakSheet(await semuaTabel(), `Backup SPP PAUD Babussalam ${hariIni()}`); }
@@ -168,7 +152,8 @@ export async function render(el) {
   el.querySelector('#b-log').addEventListener('click', async () => {
     const box = el.querySelector('#log');
     try {
-      const [log, users] = [await logAktivitas(100), new Map(profil.map((u) => [u.id, u.nama]))];
+      const [log, profil] = await Promise.all([logAktivitas(100), daftarProfil()]);
+      const users = new Map(profil.map((u) => [u.id, u.nama]));
       const ket = (l) => {
         if (l.keterangan) return l.keterangan;
         const d = l.data || {};
@@ -179,8 +164,8 @@ export async function render(el) {
         return '';
       };
       box.innerHTML = `<div class="table-wrap"><table class="tbl small"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Tabel</th><th>Keterangan</th></tr></thead>
-        <tbody>${log.map((l) => `<tr><td class="nowrap">${tglIndo(l.created_at.slice(0, 10))} ${new Date(l.created_at).toLocaleTimeString('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' })}</td>
-          <td>${h(users.get(l.user_id) || '-')}</td><td><span class="badge ${l.aksi === 'BATAL' || l.aksi === 'DELETE' ? 'merah' : l.aksi === 'INSERT' ? 'hijau' : 'biru'}">${h(l.aksi)}</span></td>
+        <tbody>${log.map((l) => `<tr><td class="nowrap">${tglIndo(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Makassar' }).format(new Date(l.created_at)))} ${new Date(l.created_at).toLocaleTimeString('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' })}</td>
+          <td>${h(users.get(l.user_id) || '-')}</td><td><span class="badge ${['BATAL', 'DELETE', 'HAPUS_AKUN', 'NONAKTIFKAN_AKUN'].includes(l.aksi) ? 'merah' : l.aksi === 'INSERT' ? 'hijau' : 'biru'}">${h(l.aksi)}</span></td>
           <td>${h(l.tabel || '')}</td><td>${h(ket(l))}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Belum ada aktivitas.</td></tr>'}</tbody></table></div>`;
     } catch (e) { gagal(e); }
   });

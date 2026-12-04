@@ -84,27 +84,36 @@ export async function render(el, _p, query) {
       s.nominal_spp_khusus ?? p.nominal_spp, s.status]),
   }));
 
-  el.querySelector('#b-import').addEventListener('click', () => bukaImport(p));
+  el.querySelector('#b-import').addEventListener('click', () => bukaImport(p, siswa));
 }
 
+function tglValid(y, m, d) {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return y >= 1990 && y <= 2100 && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
 function normTanggal(v) {
   if (v === null || v === undefined || v === '') return null;
-  if (v instanceof Date && !isNaN(v)) {
-    return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
-  }
   const s = String(v).trim();
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
-  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-  if (/^\d{5}$/.test(s)) { // nomor seri tanggal Excel
-    const d = new Date(Math.round((Number(s) - 25569) * 86400 * 1000));
-    return d.toISOString().slice(0, 10);
-  }
-  return 'INVALID';
+  let y, mo, d, m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/))) [y, mo, d] = [+m[3], +m[2], +m[1]];
+  else if (/^\d{4,5}(\.\d+)?$/.test(s)) { // nomor seri tanggal Excel (dihitung dalam UTC agar tidak bergeser 1 hari)
+    const t = new Date(Math.round((Math.floor(Number(s)) - 25569) * 86400000));
+    [y, mo, d] = [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()];
+  } else return 'INVALID';
+  if (!tglValid(y, mo, d)) return 'INVALID';
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-function bukaImport(p) {
+/** No HP dari Excel sering tersimpan sebagai angka sehingga angka 0 di depan hilang (81234… -> 081234…) */
+function normHP(v) {
+  if (!v) return null;
+  let s = String(v).replace(/[^\d+]/g, '');
+  if (/^8\d{7,12}$/.test(s)) s = '0' + s;
+  return s || null;
+}
+
+function bukaImport(p, siswaAda = []) {
   const m = modal(`
     <h2>Import Siswa dari Excel</h2>
     <ol class="small">
@@ -134,22 +143,26 @@ function bukaImport(p) {
     if (!f) return;
     try {
       const XLSX = await libXLSX();
-      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
       const cari = (r, label) => {
         const key = Object.keys(r).find((k) => k.trim().toLowerCase().replace(/\*/g, '').startsWith(label.toLowerCase().replace(/\*/g, '').split(' (')[0]));
         return key ? r[key] : '';
       };
       const salah = [];
+      const ganda = [];
+      const kunci = (o) => `${String(o.nama_anak).trim().toLowerCase()}|${String(o.nama_wali).trim().toLowerCase()}`;
+      const sudahAda = new Set(siswaAda.map(kunci));
       valid = [];
       rows.forEach((r, i) => {
         const o = {};
         for (const [k, label] of KOLOM_IMPORT) {
           let v = cari(r, label);
-          v = v instanceof Date ? v : String(v ?? '').trim();
+          v = String(v ?? '').trim();
           o[k] = v === '' ? null : v;
         }
         if (!o.nama_anak && !o.nama_wali) return; // baris kosong
+        o.no_hp_wali = normHP(o.no_hp_wali);
         o.tanggal_lahir = normTanggal(o.tanggal_lahir);
         o.tanggal_masuk = normTanggal(o.tanggal_masuk) || hariIni();
         if (o.jenis_kelamin) o.jenis_kelamin = String(o.jenis_kelamin).toUpperCase().startsWith('P') ? 'P' : 'L';
@@ -160,11 +173,12 @@ function bukaImport(p) {
         if (o.tanggal_masuk === 'INVALID') err.push('Tanggal masuk tidak valid');
         if (o.nama_anak && o.nama_anak === 'Contoh Nama Anak') err.push('Baris contoh');
         if (err.length) salah.push(`Baris ${i + 2}: ${err.join(', ')}`);
-        else valid.push(o);
+        else if (sudahAda.has(kunci(o))) ganda.push(`Baris ${i + 2}: ${o.nama_anak} (wali ${o.nama_wali}) sudah ada / dobel`);
+        else { sudahAda.add(kunci(o)); valid.push(o); }
       });
       m.el.querySelector('#prev').innerHTML = `
-        <div class="alert ${salah.length ? '' : 'biru'}">${valid.length} baris siap diimpor${salah.length ? `, ${salah.length} baris dilewati` : ''}.</div>
-        ${salah.length ? `<details class="small mb"><summary>Lihat baris yang dilewati</summary><ul>${salah.map((s) => `<li>${h(s)}</li>`).join('')}</ul></details>` : ''}
+        <div class="alert ${salah.length + ganda.length ? '' : 'biru'}">${valid.length} baris siap diimpor${salah.length ? `, ${salah.length} baris salah` : ''}${ganda.length ? `, ${ganda.length} baris dilewati karena sudah terdaftar/dobel` : ''}.</div>
+        ${salah.length + ganda.length ? `<details class="small mb" open><summary>Lihat baris yang dilewati</summary><ul>${[...salah, ...ganda].map((s) => `<li>${h(s)}</li>`).join('')}</ul></details>` : ''}
         ${valid.length ? `<div class="table-wrap"><table class="tbl small"><thead><tr><th>Nama Anak</th><th>Wali</th><th>Kelompok</th><th>Tgl Masuk</th></tr></thead>
         <tbody>${valid.slice(0, 8).map((o) => `<tr><td>${h(o.nama_anak)}</td><td>${h(o.nama_wali)}</td><td>${h(o.kelompok || '-')}</td><td>${tglIndo(o.tanggal_masuk)}</td></tr>`).join('')}
         ${valid.length > 8 ? `<tr><td colspan="4" class="muted">… dan ${valid.length - 8} lainnya</td></tr>` : ''}</tbody></table></div>` : ''}`;

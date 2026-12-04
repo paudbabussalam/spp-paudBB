@@ -21,6 +21,8 @@ Aplikasi web untuk mencatat pembayaran **SPP bulanan (Rp 40.000)**, **uang masuk
 | **Scan QR** | Kamera HP memindai kartu, lalu halaman pembayaran anak langsung terbuka. Tersedia juga input NIS manual |
 | Laporan berkop | Pemasukan (rentang tanggal), Rekap SPP per semester, Tunggakan (+ pengingat WA), Uang Masuk & Seragam, Laporan Tahunan. Bisa **Cetak / PDF / Excel** |
 | Keamanan | Login wajib. **Petugas** hanya bisa mencatat pembayaran, tidak bisa mengubah/menghapus. **Admin** bisa membatalkan (wajib alasan) dan mengatur semuanya. Semua tindakan tercatat di log |
+| **Kelola akun** | Admin membuat akun guru/petugas **langsung dari aplikasi** (Pengaturan → Pengguna Aplikasi): tambah, reset kata sandi, nonaktifkan/aktifkan, ubah peran, hapus. Info akun bisa dikirim lewat WA |
+| Pasang di HP | Bisa ditambahkan ke layar utama HP seperti aplikasi (menu browser → *Tambahkan ke layar utama*) |
 | Lainnya | Naik tahun ajaran otomatis, backup Excel/JSON, ganti QR jika kartu hilang |
 
 ---
@@ -37,7 +39,7 @@ Aplikasi web untuk mencatat pembayaran **SPP bulanan (Rp 40.000)**, **uang masuk
 ### Langkah 2 — Atur login
 1. Buka **Authentication → Sign In / Providers**, lalu **matikan** *Allow new users to sign up* (agar orang lain tidak bisa mendaftar sendiri).
 2. Buka **Authentication → Users → Add user → Create new user**. Isi email & password, lalu **centang "Auto Confirm User"**.
-3. **Akun pertama otomatis menjadi Admin.** Akun berikutnya otomatis menjadi Petugas (perannya bisa diubah di menu Pengaturan).
+3. **Akun pertama otomatis menjadi Admin.** Ini satu-satunya akun yang perlu dibuat di Supabase. Akun guru/petugas berikutnya dibuat admin **langsung dari aplikasi** (Pengaturan → Pengguna Aplikasi → Tambah Akun).
 
 ### Langkah 3 — Ambil kunci Supabase
 Buka **Project Settings → API** (atau **Data API**), lalu catat:
@@ -90,6 +92,18 @@ Kamera hanya berfungsi di alamat `https://` (GitHub Pages sudah https). Izinkan 
 
 **Kartu SPP hilang?**
 Buka Detail Siswa → **Buat Ulang QR** (admin), lalu cetak ulang kartunya. QR pada kartu lama otomatis tidak berlaku.
+
+**Menambah akun guru/petugas?**
+Login sebagai admin, buka Pengaturan → Pengguna Aplikasi → **Tambah Akun**. Isi nama, email, kata sandi (atau tekan 🎲 Acak), lalu pilih peran. Info login bisa langsung dikirim lewat WhatsApp.
+
+**Guru lupa kata sandi?**
+Admin membuka Pengaturan → Pengguna Aplikasi, lalu menekan **🔑 Sandi** pada akun tersebut. Kata sandi baru akan muncul dan bisa dikirim lewat WA.
+
+**Guru sudah tidak bertugas?**
+Tekan **Nonaktifkan**. Akun tersebut tidak bisa login lagi, tetapi riwayat pembayaran yang pernah dicatatnya tetap tersimpan.
+
+**Memperbarui aplikasi ke versi baru?**
+Jika versi baru mengubah `supabase/schema.sql`, jalankan ulang **seluruh isi file itu** di Supabase SQL Editor. Proses ini aman: data yang sudah ada tidak hilang. Setelah itu buka aplikasi dan tekan **Ctrl+Shift+R** (atau muat ulang di HP).
 
 **Salah input pembayaran?**
 Admin membuka kwitansi atau Detail Siswa → **Batal**, lalu mengisi alasannya. Pembatalan tercatat di Log Aktivitas.

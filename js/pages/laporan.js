@@ -1,4 +1,4 @@
-import { daftarSiswa, sppTA, sppRentang, lainRentang, semuaTagihan, semuaBayarLain } from '../lib/db.js';
+import { daftarSiswa, sppTA, sppRentang, lainRentang, semuaTagihan, semuaBayarLain, daftarProfil } from '../lib/db.js';
 import { state } from '../lib/state.js';
 import { h, rupiah, angka, tglIndo, tglPendek, hariIni, parseTgl, NAMA_BULAN, BULAN_SINGKAT, JENIS_LABEL, ROMAWI, waLink } from '../lib/format.js';
 import { parseTA, taSebelum, bulanSemester, bulanTA, petaBayar, statusBulan, kunciBulan, labelSemester, semesterSekarang, nominalSPP } from '../lib/semester.js';
@@ -96,10 +96,12 @@ export async function render(el, _p, query) {
   // ---------- 1. Pemasukan ----------
   async function lapPemasukan() {
     if (f.dari > f.sampai) throw new Error('Tanggal "dari" tidak boleh setelah "sampai".');
-    const [spp, lain] = await Promise.all([
+    const [spp, lain, profil] = await Promise.all([
       f.jenis && f.jenis !== 'spp' ? [] : sppRentang(f.dari, f.sampai),
       f.jenis === 'spp' ? [] : lainRentang(f.dari, f.sampai),
+      daftarProfil(),
     ]);
+    const namaPetugas = new Map(profil.map((u) => [u.id, u.nama]));
     const grup = new Map();
     for (const r of spp) {
       const g = grup.get(r.no_kwitansi + '|spp') || { ...r, jenis: 'spp', nominal: 0, ket: [] };
@@ -110,25 +112,34 @@ export async function render(el, _p, query) {
     const rows = [...grup.values()].filter((r) => filterKel(mapSiswa.get(r.siswa_id) || {}))
       .sort((a, b) => (a.tanggal_bayar + a.no_kwitansi).localeCompare(b.tanggal_bayar + b.no_kwitansi));
     const tot = { spp: 0, uang_masuk: 0, seragam: 0 };
-    rows.forEach((r) => { tot[r.jenis] += r.nominal; });
+    const perPetugas = new Map();
+    rows.forEach((r) => {
+      tot[r.jenis] += r.nominal;
+      const nm = namaPetugas.get(r.petugas_id) || '-';
+      perPetugas.set(nm, (perPetugas.get(nm) || 0) + r.nominal);
+    });
     const total = tot.spp + tot.uang_masuk + tot.seragam;
     const sub = `Periode ${tglIndo(f.dari)} s.d. ${tglIndo(f.sampai)}${f.jenis ? ' · ' + JENIS_LABEL[f.jenis] : ''}${kelLabel()}`;
     const data = rows.map((r, i) => {
       const s = mapSiswa.get(r.siswa_id) || {};
-      return [i + 1, tglPendek(r.tanggal_bayar), r.no_kwitansi, s.nama_anak || '-', s.kelompok || '-', JENIS_LABEL[r.jenis], r.ket.filter(Boolean).join(', '), r.nominal];
+      return [i + 1, tglPendek(r.tanggal_bayar), r.no_kwitansi, s.nama_anak || '-', s.kelompok || '-', JENIS_LABEL[r.jenis], r.ket.filter(Boolean).join(', '), namaPetugas.get(r.petugas_id) || '-', r.nominal];
     });
     return {
       judul: 'Laporan Pemasukan', sub, orient: 'p',
       html: `
-        <table class="doc kecil"><thead><tr><th>No</th><th>Tanggal</th><th>No. Kwitansi</th><th>Nama Anak</th><th>Kelompok</th><th>Jenis</th><th>Keterangan</th><th>Jumlah (Rp)</th></tr></thead>
-        <tbody>${data.map((d) => `<tr><td class="c">${d[0]}</td><td class="c">${d[1]}</td><td>${h(d[2])}</td><td>${h(d[3])}</td><td>${h(d[4])}</td><td>${d[5]}</td><td>${h(d[6])}</td><td class="num">${angka(d[7])}</td></tr>`).join('') || '<tr><td colspan="8" class="c">Tidak ada transaksi pada periode ini.</td></tr>'}</tbody>
-        <tfoot><tr><td colspan="7">TOTAL PEMASUKAN</td><td class="num">${angka(total)}</td></tr></tfoot></table>
-        <table class="doc" style="width:55%;margin-top:10px"><thead><tr><th colspan="2">Ringkasan per Jenis</th></tr></thead><tbody>
+        <table class="doc kecil"><thead><tr><th>No</th><th>Tanggal</th><th>No. Kwitansi</th><th>Nama Anak</th><th>Kelompok</th><th>Jenis</th><th>Keterangan</th><th>Petugas</th><th>Jumlah (Rp)</th></tr></thead>
+        <tbody>${data.map((d) => `<tr><td class="c">${d[0]}</td><td class="c">${d[1]}</td><td>${h(d[2])}</td><td>${h(d[3])}</td><td>${h(d[4])}</td><td>${d[5]}</td><td>${h(d[6])}</td><td>${h(d[7])}</td><td class="num">${angka(d[8])}</td></tr>`).join('') || '<tr><td colspan="9" class="c">Tidak ada transaksi pada periode ini.</td></tr>'}</tbody>
+        <tfoot><tr><td colspan="8">TOTAL PEMASUKAN</td><td class="num">${angka(total)}</td></tr></tfoot></table>
+        <div style="display:flex;gap:14px;margin-top:10px;align-items:flex-start">
+        <table class="doc" style="width:48%"><thead><tr><th colspan="2">Ringkasan per Jenis</th></tr></thead><tbody>
           <tr><td>SPP</td><td class="num">${rupiah(tot.spp)}</td></tr>
           <tr><td>Uang Masuk</td><td class="num">${rupiah(tot.uang_masuk)}</td></tr>
           <tr><td>Seragam</td><td class="num">${rupiah(tot.seragam)}</td></tr></tbody>
-          <tfoot><tr><td>Total</td><td class="num">${rupiah(total)}</td></tr></tfoot></table>`,
-      excel: { header: ['No', 'Tanggal', 'No. Kwitansi', 'Nama Anak', 'Kelompok', 'Jenis', 'Keterangan', 'Jumlah (Rp)'], rows: data, footer: ['', '', '', '', '', '', 'TOTAL', total] },
+          <tfoot><tr><td>Total</td><td class="num">${rupiah(total)}</td></tr></tfoot></table>
+        <table class="doc" style="width:48%"><thead><tr><th colspan="2">Uang Diterima per Petugas</th></tr></thead><tbody>
+          ${[...perPetugas.entries()].sort((a, b) => b[1] - a[1]).map(([nm, v]) => `<tr><td>${h(nm)}</td><td class="num">${rupiah(v)}</td></tr>`).join('') || '<tr><td colspan="2" class="c">-</td></tr>'}</tbody></table>
+        </div>`,
+      excel: { header: ['No', 'Tanggal', 'No. Kwitansi', 'Nama Anak', 'Kelompok', 'Jenis', 'Keterangan', 'Petugas', 'Jumlah (Rp)'], rows: data, footer: ['', '', '', '', '', '', '', 'TOTAL', total] },
     };
   }
 

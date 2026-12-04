@@ -1,0 +1,26 @@
+{
+  "name": "SPP PAUD Babussalam",
+  "short_name": "SPP Babussalam",
+  "description": "Sistem pencatatan SPP PAUD Babussalam Dusun Mangsit",
+  "start_url": "../",
+  "scope": "../",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#1D4289",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

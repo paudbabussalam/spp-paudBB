@@ -18,6 +18,8 @@ create table if not exists public.profil (
   created_at  timestamptz not null default now()
 );
 
+alter table public.profil add column if not exists aktif boolean not null default true;
+
 create table if not exists public.pengaturan (
   id                  int primary key default 1 check (id = 1),
   nama_lembaga        text not null default 'PENDIDIKAN ANAK USIA DINI ( PAUD ) PAUD BABUSSALAM',
@@ -127,12 +129,12 @@ create table if not exists public.log_aktivitas (
 
 create or replace function public.is_staff() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profil where id = auth.uid());
+  select exists (select 1 from public.profil where id = auth.uid() and aktif);
 $$;
 
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profil where id = auth.uid() and peran = 'admin');
+  select exists (select 1 from public.profil where id = auth.uid() and peran = 'admin' and aktif);
 $$;
 
 create or replace function public.hari_ini() returns date
@@ -393,6 +395,126 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- 4b. MANAJEMEN AKUN (admin membuat & mengelola akun dari aplikasi)
+-- ---------------------------------------------------------------------
+
+-- Pengaman: harus selalu ada minimal satu admin aktif
+create or replace function public.jaga_admin_terakhir() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.profil where peran = 'admin' and aktif) then
+    raise exception 'Harus ada minimal satu admin aktif.';
+  end if;
+  return null;
+end $$;
+drop trigger if exists trg_jaga_admin on public.profil;
+create constraint trigger trg_jaga_admin after update or delete on public.profil
+  deferrable initially deferred for each row execute function public.jaga_admin_terakhir();
+
+-- Daftar akun beserta email, login terakhir, dan status
+create or replace function public.daftar_akun()
+returns table (id uuid, nama text, email text, peran text, aktif boolean, login_terakhir timestamptz, dibuat timestamptz)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not public.is_admin() then raise exception 'Hanya admin.'; end if;
+  return query
+    select p.id, p.nama, coalesce(u.email, p.email)::text, p.peran, p.aktif, u.last_sign_in_at, p.created_at
+    from public.profil p left join auth.users u on u.id = p.id
+    order by p.created_at;
+end $$;
+
+-- Buat akun baru (langsung aktif, tanpa konfirmasi email)
+create or replace function public.buat_akun(p_email text, p_password text, p_nama text, p_peran text default 'petugas')
+returns uuid
+language plpgsql security definer set search_path = public, extensions, auth as $$
+declare
+  v_id    uuid := gen_random_uuid();
+  v_email text := lower(trim(p_email));
+  v_nama  text := trim(p_nama);
+begin
+  if not public.is_admin() then raise exception 'Hanya admin yang boleh membuat akun.'; end if;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Format email tidak valid.'; end if;
+  if coalesce(length(p_password),0) < 6 then raise exception 'Kata sandi minimal 6 karakter.'; end if;
+  if coalesce(length(v_nama),0) = 0 then raise exception 'Nama wajib diisi.'; end if;
+  if p_peran not in ('admin','petugas') then raise exception 'Peran tidak valid.'; end if;
+  if exists (select 1 from auth.users where lower(email) = v_email) then
+    raise exception 'Email % sudah terdaftar.', v_email;
+  end if;
+
+  insert into auth.users (
+    instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+    confirmation_token, recovery_token, email_change_token_new, email_change)
+  values (
+    '00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', v_email,
+    crypt(p_password, gen_salt('bf')), now(),
+    '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('nama', v_nama), now(), now(),
+    '', '', '', '');
+
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), v_id, v_id::text,
+          jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true),
+          'email', now(), now(), now());
+
+  -- profil dibuat oleh trigger on_auth_user_created; pastikan nama & peran sesuai
+  insert into public.profil (id, nama, email, peran) values (v_id, v_nama, v_email, p_peran)
+  on conflict (id) do update set nama = excluded.nama, email = excluded.email, peran = excluded.peran;
+
+  insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
+  values (auth.uid(), 'BUAT_AKUN', 'profil', v_nama || ' <' || v_email || '> sebagai ' || p_peran);
+  return v_id;
+end $$;
+
+-- Ganti kata sandi akun lain (lupa sandi)
+create or replace function public.reset_sandi_akun(p_user_id uuid, p_password text)
+returns void
+language plpgsql security definer set search_path = public, extensions, auth as $$
+begin
+  if not public.is_admin() then raise exception 'Hanya admin.'; end if;
+  if coalesce(length(p_password),0) < 6 then raise exception 'Kata sandi minimal 6 karakter.'; end if;
+  update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')), updated_at = now()
+  where id = p_user_id;
+  if not found then raise exception 'Akun tidak ditemukan.'; end if;
+  insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
+  values (auth.uid(), 'RESET_SANDI', 'profil', (select nama from public.profil where id = p_user_id));
+end $$;
+
+-- Nonaktifkan / aktifkan akun (akun nonaktif tidak bisa login & tidak bisa membuka data)
+create or replace function public.atur_status_akun(p_user_id uuid, p_aktif boolean)
+returns void
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  if not public.is_admin() then raise exception 'Hanya admin.'; end if;
+  if p_user_id = auth.uid() and not p_aktif then raise exception 'Tidak bisa menonaktifkan akun sendiri.'; end if;
+  update public.profil set aktif = p_aktif where id = p_user_id;
+  if not found then raise exception 'Akun tidak ditemukan.'; end if;
+  update auth.users set banned_until = case when p_aktif then null else 'infinity'::timestamptz end, updated_at = now()
+  where id = p_user_id;
+  insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
+  values (auth.uid(), case when p_aktif then 'AKTIFKAN_AKUN' else 'NONAKTIFKAN_AKUN' end, 'profil',
+          (select nama from public.profil where id = p_user_id));
+end $$;
+
+-- Hapus akun (hanya jika belum pernah mencatat transaksi; jika sudah, nonaktifkan saja)
+create or replace function public.hapus_akun(p_user_id uuid)
+returns void
+language plpgsql security definer set search_path = public, auth as $$
+declare v_nama text;
+begin
+  if not public.is_admin() then raise exception 'Hanya admin.'; end if;
+  if p_user_id = auth.uid() then raise exception 'Tidak bisa menghapus akun sendiri.'; end if;
+  if exists (select 1 from public.pembayaran_spp where petugas_id = p_user_id)
+     or exists (select 1 from public.pembayaran_lain where petugas_id = p_user_id) then
+    raise exception 'Akun ini sudah pernah mencatat pembayaran. Nonaktifkan saja agar riwayat petugas tetap tercatat.';
+  end if;
+  select nama into v_nama from public.profil where id = p_user_id;
+  if v_nama is null then raise exception 'Akun tidak ditemukan.'; end if;
+  delete from auth.users where id = p_user_id;   -- profil ikut terhapus (cascade)
+  insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
+  values (auth.uid(), 'HAPUS_AKUN', 'profil', v_nama);
+end $$;
+
+-- ---------------------------------------------------------------------
 -- 5. VIEW LAPORAN (bisa dibuka di Supabase Table Editor)
 -- ---------------------------------------------------------------------
 
@@ -500,7 +622,9 @@ revoke execute on all functions in schema public from public, anon;
 grant execute on function
   public.is_staff(), public.is_admin(), public.hari_ini(), public.tahun_ajaran_dari(int,int),
   public.bayar_spp(uuid,jsonb,date,text), public.bayar_lain(uuid,text,int,date,text),
-  public.batal_kwitansi(text,text), public.naik_tahun_ajaran(), public.ganti_qr(uuid)
+  public.batal_kwitansi(text,text), public.naik_tahun_ajaran(), public.ganti_qr(uuid),
+  public.daftar_akun(), public.buat_akun(text,text,text,text), public.reset_sandi_akun(uuid,text),
+  public.atur_status_akun(uuid,boolean), public.hapus_akun(uuid)
 to authenticated;
 -- Fungsi internal: hanya dipakai dari dalam fungsi lain
 revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date) from authenticated;

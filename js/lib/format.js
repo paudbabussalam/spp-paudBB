@@ -15,10 +15,13 @@ export function h(v) {
 }
 
 /** Tanggal hari ini di zona WITA (Asia/Makassar) -> 'YYYY-MM-DD' */
-export function hariIni() {
-  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Makassar', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  return p; // en-CA menghasilkan YYYY-MM-DD
+export function tanggalWITA(waktu = new Date()) {
+  // formatToParts: tidak bergantung pada format bawaan locale browser
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Makassar', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(waktu).map((x) => [x.type, x.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
+export const hariIni = () => tanggalWITA();
 
 /** Parse 'YYYY-MM-DD' tanpa geser zona waktu */
 export function parseTgl(s) {

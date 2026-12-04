@@ -16,6 +16,8 @@ export function pesanError(err) {
   const m = String(err.message || err.error_description || err);
   if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Koneksi internet terputus, coba lagi.';
   if (/Invalid login credentials/i.test(m)) return 'Email atau kata sandi salah.';
+  if (/banned/i.test(m)) return 'Akun ini dinonaktifkan. Hubungi admin.';
+  if (/Refresh Token|refresh_token/i.test(m)) return 'Sesi berakhir, silakan login ulang.';
   if (/Email not confirmed/i.test(m)) return 'Email belum dikonfirmasi. Konfirmasi di Supabase atau matikan "Confirm email".';
   if (/JWT expired|invalid JWT/i.test(m)) return 'Sesi berakhir, silakan login ulang.';
   if (/duplicate key.*nis/i.test(m)) return 'NIS sudah dipakai siswa lain.';
@@ -35,7 +37,8 @@ export async function ambilSemua(buat, ukuran = 1000) {
   let dari = 0;
   const hasil = [];
   for (;;) {
-    const data = cek(await buat().range(dari, dari + ukuran - 1));
+    // urutan tambahan berdasarkan id agar paginasi stabil (tanpa baris terlewat/ganda)
+    const data = cek(await buat().order('id').range(dari, dari + ukuran - 1));
     hasil.push(...data);
     if (data.length < ukuran) break;
     dari += ukuran;
@@ -143,6 +146,14 @@ export const bayarLain = (siswaId, jenis, nominal, tanggal, catatan) =>
 export const batalKwitansi = (no, alasan) => rpc('batal_kwitansi', { p_no_kwitansi: no, p_alasan: alasan });
 export const naikTahunAjaran = () => rpc('naik_tahun_ajaran');
 export const gantiQR = (siswaId) => rpc('ganti_qr', { p_siswa_id: siswaId });
+
+// ---------- Akun (khusus admin) ----------
+export const daftarAkun = () => rpc('daftar_akun');
+export const buatAkun = (email, password, nama, peran) =>
+  rpc('buat_akun', { p_email: email, p_password: password, p_nama: nama, p_peran: peran });
+export const resetSandiAkun = (id, password) => rpc('reset_sandi_akun', { p_user_id: id, p_password: password });
+export const aturStatusAkun = (id, aktif) => rpc('atur_status_akun', { p_user_id: id, p_aktif: aktif });
+export const hapusAkun = (id) => rpc('hapus_akun', { p_user_id: id });
 
 export async function logAktivitas(n = 100) {
   return cek(await sb.from('log_aktivitas').select('*').order('created_at', { ascending: false }).limit(n));

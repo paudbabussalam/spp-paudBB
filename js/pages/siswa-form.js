@@ -1,4 +1,4 @@
-import { getSiswa, tambahSiswa, ubahSiswa, hapusSiswa, buatTagihan } from '../lib/db.js';
+import { getSiswa, tambahSiswa, ubahSiswa, hapusSiswa, buatTagihan, daftarSiswa } from '../lib/db.js';
 import { state, isAdmin } from '../lib/state.js';
 import { h, rupiah, hariIni } from '../lib/format.js';
 import { dataForm, gagal, sukses, konfirmasi, denganLoading } from '../lib/ui.js';
@@ -109,6 +109,9 @@ export async function render(el, params) {
           sukses('Data siswa disimpan.');
           location.hash = '#/siswa/' + s.id;
         } else {
+          const sama = (await daftarSiswa()).find((x) => x.nama_anak.trim().toLowerCase() === data.nama_anak.toLowerCase()
+            && x.nama_wali.trim().toLowerCase() === data.nama_wali.toLowerCase());
+          if (sama && !(await konfirmasi('Data mungkin ganda', `<p>Sudah ada siswa <b>${h(sama.nama_anak)}</b> dengan wali <b>${h(sama.nama_wali)}</b> (NIS ${h(sama.nis)}, status ${h(sama.status)}).</p><p>Tetap tambahkan sebagai siswa baru?</p>`, { ya: 'Tetap Tambahkan' }))) return;
           const baru = await tambahSiswa(data);
           if (f.buat_tagihan?.checked) {
             if (p.nominal_uang_masuk) await buatTagihan(baru.id, 'uang_masuk', p.nominal_uang_masuk);
