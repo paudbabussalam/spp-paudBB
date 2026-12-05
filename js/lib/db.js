@@ -198,6 +198,11 @@ export const aturStatusAkun = (id, aktif) => rpc('atur_status_akun', { p_user_id
 export const hapusAkun = (id) => rpc('hapus_akun', { p_user_id: id });
 export const hapusData = (mode, konfirmasi, sandi) => rpc('hapus_data', { p_mode: mode, p_konfirmasi: konfirmasi, p_sandi: sandi });
 
+/** Waktu terakhir database "diketuk" oleh jadwal GitHub Actions */
+export async function getDetak() {
+  return cek(await sb.from('detak').select('*').eq('id', 1).maybeSingle());
+}
+
 export async function logAktivitas(n = 100) {
   return cek(await sb.from('log_aktivitas').select('*').order('created_at', { ascending: false }).limit(n));
 }

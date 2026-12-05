@@ -1,0 +1,65 @@
+name: Jaga Database Tetap Aktif
+
+# Supabase paket gratis menjeda (pause) proyek yang tidak aktif selama 7 hari.
+# Workflow ini "mengetuk" database 2x seminggu agar tidak pernah dijeda,
+# termasuk saat libur sekolah ketika aplikasi tidak dibuka.
+
+on:
+  schedule:
+    # Senin & Kamis pukul 01:23 UTC (= 09:23 WITA)
+    - cron: '23 1 * * 1,4'
+  workflow_dispatch:   # bisa dijalankan manual dari tab Actions -> Run workflow
+
+permissions:
+  contents: write      # untuk commit kecil agar jadwal tidak dimatikan GitHub
+
+concurrency:
+  group: jaga-database
+  cancel-in-progress: false
+
+jobs:
+  ketuk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ketuk database Supabase (ping)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Secrets SUPABASE_URL dan SUPABASE_ANON_KEY belum diisi."
+            exit 1
+          fi
+          URL="${SUPABASE_URL%/}/rest/v1/rpc/ping"
+          for i in 1 2 3 4 5; do
+            KODE=$(curl -sS -o hasil.json -w '%{http_code}' -X POST "$URL" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{}' || echo 000)
+            if [ "$KODE" = "200" ]; then
+              echo "Database aktif ✅ $(cat hasil.json)"
+              exit 0
+            fi
+            echo "Percobaan $i gagal (HTTP $KODE): $(cat hasil.json 2>/dev/null)"
+            sleep $((i * 20))
+          done
+          echo "::error::Database tidak merespons. Jika proyek Supabase sudah dijeda (paused), buka dashboard Supabase lalu klik 'Resume project'. Jika pesannya 'function ping() does not exist', jalankan ulang supabase/schema.sql."
+          exit 1
+
+      - name: Ambil kode (untuk cek aktivitas repository)
+        uses: actions/checkout@v4
+
+      - name: Jaga agar jadwal ini tidak dimatikan GitHub
+        # GitHub menonaktifkan jadwal di repository publik yang 60 hari tanpa aktivitas.
+        # Jika commit terakhir sudah > 50 hari, buat commit kecil sebagai tanda aktif.
+        run: |
+          TERAKHIR=$(git log -1 --format=%ct)
+          SEKARANG=$(date +%s)
+          HARI=$(( (SEKARANG - TERAKHIR) / 86400 ))
+          echo "Commit terakhir: $HARI hari yang lalu."
+          if [ "$HARI" -ge 50 ]; then
+            date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/detak-terakhir.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/detak-terakhir.txt
+            git commit -m "Tanda aktif otomatis (jaga jadwal database)"
+            git push
+          fi
