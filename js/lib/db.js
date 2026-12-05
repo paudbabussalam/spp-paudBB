@@ -23,7 +23,10 @@ export function pesanError(err) {
   if (/duplicate key.*nis/i.test(m)) return 'NIS sudah dipakai siswa lain.';
   if (/keringanan_wajib_keterangan/.test(m)) return 'Keterangan keringanan wajib diisi jika memakai nominal SPP khusus.';
   if (/row-level security|permission denied/i.test(m)) return 'Anda tidak punya izin untuk tindakan ini.';
+  if (/tagihan_lain_jenis_fkey/i.test(m)) return 'Jenis biaya ini sudah pernah ditagihkan ke siswa, jadi tidak bisa dihapus. Gunakan Nonaktifkan.';
   if (/violates foreign key/i.test(m)) return 'Data masih dipakai di transaksi, tidak bisa dihapus.';
+  if (/jenis_biaya_pkey/i.test(m)) return 'Kode jenis biaya sudah dipakai.';
+  if (/Could not find the (function|table)|schema cache|does not exist/i.test(m)) return 'Database belum diperbarui. Admin perlu menjalankan ulang file supabase/schema.sql di Supabase SQL Editor.';
   return m;
 }
 
@@ -127,12 +130,44 @@ export async function semuaBayarLain() {
 export async function tagihanSiswa(siswaId) {
   return cek(await sb.from('tagihan_lain').select('*').eq('siswa_id', siswaId));
 }
-export async function buatTagihan(siswaId, jenis, total) {
-  return cek(await sb.from('tagihan_lain').insert({ siswa_id: siswaId, jenis, total_tagihan: total }).select().single());
-}
 export async function ubahTagihan(id, total) {
   return cek(await sb.from('tagihan_lain').update({ total_tagihan: total }).eq('id', id).select().single());
 }
+export async function hapusTagihan(id) {
+  return cek(await sb.from('tagihan_lain').delete().eq('id', id));
+}
+/** Buat tagihan satu jenis biaya untuk satu siswa (nominal mengikuti jenis biaya; admin boleh mengubah) */
+export const buatTagihan = (siswaId, jenis, tahunAjaran = null, total = null) =>
+  rpc('buat_tagihan', { p_siswa_id: siswaId, p_jenis: jenis, p_tahun_ajaran: tahunAjaran, p_total: total });
+export const bayarTagihan = (tagihanId, nominal, tanggal, catatan) =>
+  rpc('bayar_tagihan', { p_tagihan_id: tagihanId, p_nominal: nominal, p_tanggal: tanggal || null, p_catatan: catatan || null });
+
+// ---------- Jenis biaya & tarif SPP ----------
+export async function daftarJenisBiaya() {
+  return cek(await sb.from('jenis_biaya').select('*').order('urutan').order('nama'));
+}
+export async function tambahJenisBiaya(data) {
+  return cek(await sb.from('jenis_biaya').insert(data).select().single());
+}
+export async function ubahJenisBiaya(kode, data) {
+  return cek(await sb.from('jenis_biaya').update(data).eq('kode', kode).select().single());
+}
+export async function hapusJenisBiaya(kode) {
+  return cek(await sb.from('jenis_biaya').delete().eq('kode', kode));
+}
+export const terapkanBiaya = (kode, kelompok = null, tahunAjaran = null) =>
+  rpc('terapkan_biaya', { p_jenis: kode, p_kelompok: kelompok, p_tahun_ajaran: tahunAjaran });
+export async function daftarTarif() {
+  return cek(await sb.from('tarif_spp').select('*').order('tahun_ajaran').order('semester'));
+}
+/** Simpan tarif SPP semester; nominal null = kembali ke nominal standar */
+export async function simpanTarif(tahunAjaran, semester, nominal) {
+  cek(await sb.from('tarif_spp').delete().eq('tahun_ajaran', tahunAjaran).eq('semester', semester));
+  if (nominal !== null && nominal !== undefined) {
+    cek(await sb.from('tarif_spp').insert({ tahun_ajaran: tahunAjaran, semester, nominal }).select());
+  }
+}
+
 export async function transaksiTerakhir(n = 10) {
   const [a, b] = await Promise.all([
     sb.from('pembayaran_spp').select('*').order('created_at', { ascending: false }).limit(n * 6),
@@ -150,8 +185,6 @@ export async function kwitansi(no) {
 
 export const bayarSPP = (siswaId, bulan, tanggal, catatan) =>
   rpc('bayar_spp', { p_siswa_id: siswaId, p_bulan: bulan, p_tanggal: tanggal || null, p_catatan: catatan || null });
-export const bayarLain = (siswaId, jenis, nominal, tanggal, catatan) =>
-  rpc('bayar_lain', { p_siswa_id: siswaId, p_jenis: jenis, p_nominal: nominal, p_tanggal: tanggal || null, p_catatan: catatan || null });
 export const batalKwitansi = (no, alasan) => rpc('batal_kwitansi', { p_no_kwitansi: no, p_alasan: alasan });
 export const naikTahunAjaran = () => rpc('naik_tahun_ajaran');
 export const gantiQR = (siswaId) => rpc('ganti_qr', { p_siswa_id: siswaId });
@@ -171,13 +204,15 @@ export async function logAktivitas(n = 100) {
 
 /** Untuk backup */
 export async function semuaTabel() {
-  const [siswa, spp, tagihan, lain, profil, pengaturan] = await Promise.all([
+  const [siswa, spp, tagihan, lain, profil, pengaturan, jenis_biaya, tarif_spp] = await Promise.all([
     daftarSiswa(),
     ambilSemua(() => sb.from('pembayaran_spp').select('*').order('tanggal_bayar')),
     semuaTagihan(),
     semuaBayarLain(),
     daftarProfil(),
     getPengaturan(),
+    daftarJenisBiaya().catch(() => []),
+    daftarTarif().catch(() => []),
   ]);
-  return { siswa, pembayaran_spp: spp, tagihan_lain: tagihan, pembayaran_lain: lain, profil, pengaturan: [pengaturan] };
+  return { siswa, pembayaran_spp: spp, tagihan_lain: tagihan, pembayaran_lain: lain, jenis_biaya, tarif_spp, profil, pengaturan: [pengaturan] };
 }

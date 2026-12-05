@@ -1,11 +1,12 @@
-import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData } from '../lib/db.js';
+import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif } from '../lib/db.js';
 import { pasangKelolaAkun } from './akun.js';
+import { pasangJenisBiaya } from './jenis-biaya.js';
 import { state, isAdmin } from '../lib/state.js';
-import { segarkanLayout } from '../app.js';
+import { segarkanLayout, muatJenisBiaya } from '../app.js';
 import { h, rupiah, hariIni, tglIndo } from '../lib/format.js';
 import { dataForm, gagal, sukses, konfirmasi, denganLoading, tanya, modal } from '../lib/ui.js';
 import { eksporBanyakSheet, unduhTeks } from '../lib/print.js';
-import { taSesudah, parseTA } from '../lib/semester.js';
+import { taSesudah, parseTA, tarifSemester, labelSemester } from '../lib/semester.js';
 
 export async function render(el) {
   const p = state.pengaturan;
@@ -31,10 +32,11 @@ export async function render(el) {
   ${!admin ? `
   <div class="card mt">
     <h2>Info Sekolah</h2>
-    <dl class="kv"><dt>Tahun Ajaran</dt><dd>${h(p.tahun_ajaran_aktif)}</dd><dt>SPP / bulan</dt><dd>${rupiah(p.nominal_spp)}</dd>
-      <dt>Uang Masuk</dt><dd>${rupiah(p.nominal_uang_masuk)}</dd><dt>Seragam</dt><dd>${rupiah(p.nominal_seragam)}</dd></dl>
+    <dl class="kv"><dt>Tahun Ajaran</dt><dd>${h(p.tahun_ajaran_aktif)}</dd><dt>SPP standar / bulan</dt><dd>${rupiah(p.nominal_spp)}</dd></dl>
     <p class="small muted">Pengaturan hanya dapat diubah oleh admin.</p>
-  </div>` : `
+  </div>
+  <div class="card mt" id="tarif-spp"></div>
+  <div class="card mt" id="jenis-biaya"></div>` : `
   <form class="card mt" id="f-lembaga">
     <h2>Data Lembaga (Kop Surat)</h2>
     <div class="form-grid">
@@ -53,19 +55,22 @@ export async function render(el) {
   </form>
 
   <form class="card mt" id="f-biaya">
-    <h2>Biaya & Tahun Ajaran</h2>
+    <h2>SPP Standar & Tahun Ajaran</h2>
     <div class="form-grid">
-      <div class="field"><label>SPP per bulan (Rp)</label><input name="nominal_spp" type="number" min="0" step="1" value="${p.nominal_spp}" required /></div>
-      <div class="field"><label>Uang Masuk (Rp)</label><input name="nominal_uang_masuk" type="number" min="0" step="1" value="${p.nominal_uang_masuk}" required /></div>
-      <div class="field"><label>Seragam (Rp)</label><input name="nominal_seragam" type="number" min="0" step="1" value="${p.nominal_seragam}" required /></div>
+      <div class="field"><label>SPP standar per bulan (Rp)</label><input name="nominal_spp" type="number" min="0" step="1" value="${p.nominal_spp}" required />
+        <div class="hint">Dipakai jika tarif semester di bawah tidak diisi.</div></div>
       <div class="field"><label>Tahun Ajaran Aktif</label><input name="tahun_ajaran_aktif" value="${h(p.tahun_ajaran_aktif)}" pattern="\\d{4}/\\d{4}" required /></div>
       <div class="field" style="grid-column:1/-1"><label>Daftar Kelompok (urut dari terendah, pisahkan koma)</label>
         <input name="daftar_kelompok" value="${h(p.daftar_kelompok.join(', '))}" required />
         <div class="hint">Dipakai untuk naik kelompok: kelompok terakhir dianggap lulus.</div></div>
     </div>
-    <div class="hint mb">Perubahan nominal SPP berlaku untuk pembayaran berikutnya; pembayaran yang sudah tercatat tidak berubah. Nominal uang masuk & seragam berlaku untuk siswa baru.</div>
-    <button class="btn">💾 Simpan Biaya</button>
+    <div class="hint mb">Perubahan nominal SPP berlaku untuk pembayaran berikutnya; pembayaran yang sudah tercatat tidak berubah.</div>
+    <button class="btn">💾 Simpan</button>
   </form>
+
+  <div class="card mt" id="tarif-spp"></div>
+
+  <div class="card mt" id="jenis-biaya"></div>
 
   <div class="card mt" id="kelola-akun"></div>
 
@@ -80,7 +85,8 @@ export async function render(el) {
     <p class="small">Dilakukan sekali di awal tahun ajaran baru (Juli). Proses ini akan:</p>
     <ul class="small"><li>Mengubah tahun ajaran <b>${h(p.tahun_ajaran_aktif)}</b> → <b>${h(taSesudah(p.tahun_ajaran_aktif))}</b></li>
       <li>Siswa <b>${h(p.daftar_kelompok.at(-1) || '-')}</b> menjadi <b>Lulus</b></li>
-      ${p.daftar_kelompok.slice(0, -1).map((k, i) => `<li>Siswa <b>${h(k)}</b> naik ke <b>${h(p.daftar_kelompok[i + 1])}</b></li>`).join('')}</ul>
+      ${p.daftar_kelompok.slice(0, -1).map((k, i) => `<li>Siswa <b>${h(k)}</b> naik ke <b>${h(p.daftar_kelompok[i + 1])}</b></li>`).join('')}
+      ${state.jenisBiaya.filter((j) => j.aktif && j.berlaku === 'daftar_ulang' && j.nominal > 0).map((j) => `<li>Tagihan <b>${h(j.nama)} ${rupiah(j.nominal)}</b> otomatis dibuat untuk siswa yang naik ke <b>${h(j.kelompok_tujuan)}</b></li>`).join('')}</ul>
     <button class="btn merah" id="b-naik">Naik Tahun Ajaran</button>
   </div>
 
@@ -103,6 +109,9 @@ export async function render(el) {
   </div>`}`;
 
   el.querySelector('#b-out').addEventListener('click', () => document.querySelector('[data-keluar]').click());
+  pasangTarif(el.querySelector('#tarif-spp'), p, admin);
+  pasangJenisBiaya(el.querySelector('#jenis-biaya'));
+
   el.querySelector('#b-pass').addEventListener('click', async () => {
     const v = await tanya('Ganti Kata Sandi', 'Kata sandi baru (min. 6 karakter)', { tipe: 'password' });
     if (v === null) return;
@@ -131,8 +140,6 @@ export async function render(el) {
     if (!/^\d{4}\/\d{4}$/.test(d.tahun_ajaran_aktif || '') || ta.th2 !== ta.th1 + 1) throw new Error('Tahun ajaran harus seperti 2026/2027 (tahun kedua = tahun pertama + 1).');
     return {
       nominal_spp: parseInt(d.nominal_spp, 10) || 0,
-      nominal_uang_masuk: parseInt(d.nominal_uang_masuk, 10) || 0,
-      nominal_seragam: parseInt(d.nominal_seragam, 10) || 0,
       tahun_ajaran_aktif: d.tahun_ajaran_aktif,
       daftar_kelompok: [...new Set(kel)],
     };
@@ -222,4 +229,40 @@ export async function render(el) {
           <td>${h(l.tabel || '')}</td><td>${h(ket(l))}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Belum ada aktivitas.</td></tr>'}</tbody></table></div>`;
     } catch (e) { gagal(e); }
   });
+}
+
+/** Editor tarif SPP per semester (tahun ajaran aktif & berikutnya) */
+function pasangTarif(box, p, admin) {
+  const daftarTA = [p.tahun_ajaran_aktif, taSesudah(p.tahun_ajaran_aktif)];
+  const lainnya = [...new Set(state.tarif.map((t) => t.tahun_ajaran))].filter((t) => !daftarTA.includes(t)).sort().reverse();
+  const sel = (ta, sm) => {
+    const v = tarifSemester(ta, sm);
+    return admin
+      ? `<input type="number" min="0" step="1" inputmode="numeric" data-ta="${ta}" data-sm="${sm}" value="${v ?? ''}" placeholder="Standar ${rupiah(p.nominal_spp)}" style="max-width:190px" />`
+      : `<b>${rupiah(v ?? p.nominal_spp)}</b>${v === null ? ' <span class="small muted">(standar)</span>' : ''}`;
+  };
+  box.innerHTML = `
+    <h2>SPP per Semester</h2>
+    <p class="small muted">Atur nominal SPP berbeda untuk tiap semester. Kosongkan untuk memakai SPP standar (${rupiah(p.nominal_spp)}). Siswa dengan keringanan tetap memakai nominal khususnya. Pembayaran yang sudah tercatat tidak berubah.</p>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Tahun Ajaran</th><th>${labelSemester(1)}<div class="small muted" style="font-weight:600">Juli–Desember</div></th><th>${labelSemester(2)}<div class="small muted" style="font-weight:600">Januari–Juni</div></th></tr></thead>
+      <tbody>
+        ${daftarTA.map((ta) => `<tr><td><b>${h(ta)}</b>${ta === p.tahun_ajaran_aktif ? ' <span class="badge biru">aktif</span>' : ''}</td><td>${sel(ta, 1)}</td><td>${sel(ta, 2)}</td></tr>`).join('')}
+        ${lainnya.map((ta) => `<tr class="muted"><td>${h(ta)}</td><td>${rupiah(tarifSemester(ta, 1) ?? p.nominal_spp)}</td><td>${rupiah(tarifSemester(ta, 2) ?? p.nominal_spp)}</td></tr>`).join('')}
+      </tbody></table></div>
+    ${admin ? '<button class="btn mt" id="b-tarif">💾 Simpan SPP per Semester</button>' : ''}`;
+  box.querySelector('#b-tarif')?.addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
+    try {
+      let n = 0;
+      for (const inp of box.querySelectorAll('input[data-ta]')) {
+        const ta = inp.dataset.ta; const sm = Number(inp.dataset.sm);
+        const baru = inp.value.trim() === '' ? null : parseInt(inp.value, 10);
+        if (baru !== null && !(baru >= 0)) throw new Error('Nominal SPP tidak valid.');
+        if (baru !== tarifSemester(ta, sm)) { await simpanTarif(ta, sm, baru); n++; }
+      }
+      await muatJenisBiaya();
+      sukses(n ? 'SPP per semester disimpan.' : 'Tidak ada perubahan.');
+      pasangTarif(box, p, admin);
+    } catch (err) { gagal(err); }
+  }));
 }

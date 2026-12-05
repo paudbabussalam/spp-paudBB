@@ -1,6 +1,6 @@
 import { daftarSiswa, sppRentang, lainRentang, transaksiTerakhir } from '../lib/db.js';
-import { state } from '../lib/state.js';
-import { h, rupiah, angka, tglIndo, hariIni, parseTgl, BULAN_SINGKAT, NAMA_BULAN, JENIS_LABEL } from '../lib/format.js';
+import { state, labelJenis } from '../lib/state.js';
+import { h, rupiah, angka, tglIndo, hariIni, parseTgl, BULAN_SINGKAT, NAMA_BULAN } from '../lib/format.js';
 import { parseTA, bulanTA, petaBayar, statusBulan } from '../lib/semester.js';
 
 export async function render(el) {
@@ -38,7 +38,7 @@ export async function render(el) {
   for (const r of [...akhir.spp.map((x) => ({ ...x, jenis: 'spp' })), ...akhir.lain]) {
     const g = grup.get(r.no_kwitansi) || { no: r.no_kwitansi, siswa_id: r.siswa_id, tanggal: r.tanggal_bayar, created: r.created_at, total: 0, ket: [] };
     g.total += r.nominal;
-    g.ket.push(r.jenis === 'spp' ? BULAN_SINGKAT[r.bulan - 1] : JENIS_LABEL[r.jenis]);
+    g.ket.push(r.jenis === 'spp' ? BULAN_SINGKAT[r.bulan - 1] : labelJenis(r.jenis));
     if (r.created_at > g.created) g.created = r.created_at;
     grup.set(r.no_kwitansi, g);
   }
@@ -54,7 +54,7 @@ export async function render(el) {
   <div class="grid grid-4">
     <div class="stat"><div class="label">Siswa Aktif</div><div class="value">${angka(aktif.length)}</div></div>
     <div class="stat hijau"><div class="label">SPP ${NAMA_BULAN[now.m - 1]}</div><div class="value">${rupiah(sppBulanIni)}</div></div>
-    <div class="stat oranye"><div class="label">Uang Masuk & Seragam ${NAMA_BULAN[now.m - 1]}</div><div class="value">${rupiah(lainBulanIni)}</div></div>
+    <div class="stat oranye"><div class="label">Biaya Lain ${NAMA_BULAN[now.m - 1]}</div><div class="value">${rupiah(lainBulanIni)}</div></div>
     <a class="stat merah" href="#/laporan?tab=tunggakan" style="text-decoration:none;color:inherit">
       <div class="label">Anak Menunggak SPP</div><div class="value">${angka(menunggak.length)}</div></a>
   </div>

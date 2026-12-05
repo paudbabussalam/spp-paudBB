@@ -1,7 +1,7 @@
 // Komponen tampilan yang dipakai beberapa halaman
-import { h, rupiah, tglPendek, inisial, JENIS_LABEL } from './format.js';
+import { h, rupiah, tglPendek, inisial } from './format.js';
 import { bulanSemester, statusBulan, STATUS_INFO, kunciBulan, labelSemester, nominalSPP } from './semester.js';
-import { isAdmin } from './state.js';
+import { isAdmin, state, labelJenis } from './state.js';
 
 export function kepalaSiswaHTML(s, p) {
   const nom = nominalSPP(s, p);
@@ -54,16 +54,18 @@ export function gridBulanHTML(s, ta, bayarMap, p, pilih = null) {
     </div>`).join('');
 }
 
-/** Ringkasan tagihan uang masuk/seragam: [{jenis, total, sudah, sisa, status, tagihan}] */
-export function hitungTagihan(tagihan, bayarLain, p) {
-  return ['uang_masuk', 'seragam'].map((jenis) => {
-    const t = tagihan.find((x) => x.jenis === jenis);
-    const sudah = bayarLain.filter((x) => x.jenis === jenis).reduce((a, x) => a + x.nominal, 0);
-    const total = t ? t.total_tagihan : (jenis === 'uang_masuk' ? p.nominal_uang_masuk : p.nominal_seragam);
-    const sisa = Math.max(total - sudah, 0);
-    const status = !t && !sudah ? 'Belum ditagihkan' : sudah >= total ? 'Lunas' : sudah > 0 ? 'Cicil' : 'Belum Bayar';
-    return { jenis, label: JENIS_LABEL[jenis], tagihan: t, total, sudah, sisa, status };
-  });
+/**
+ * Ringkasan tagihan biaya seorang siswa (satu baris per tagihan):
+ * [{ tagihan, jenis, label, ta, total, sudah, sisa, status }]
+ */
+export function ringkasTagihan(tagihan, bayarLain) {
+  const urut = (k) => state.jenisBiaya.find((j) => j.kode === k)?.urutan ?? 99;
+  return tagihan.map((t) => {
+    const sudah = bayarLain.filter((x) => x.tagihan_id === t.id).reduce((a, x) => a + x.nominal, 0);
+    const sisa = Math.max(t.total_tagihan - sudah, 0);
+    const status = sudah >= t.total_tagihan ? 'Lunas' : sudah > 0 ? 'Cicil' : 'Belum Bayar';
+    return { tagihan: t, jenis: t.jenis, label: labelJenis(t.jenis), ta: t.tahun_ajaran, total: t.total_tagihan, sudah, sisa, status };
+  }).sort((a, b) => (b.ta || '').localeCompare(a.ta || '') || urut(a.jenis) - urut(b.jenis));
 }
 export function badgeStatusTagihan(st) {
   const c = { Lunas: 'hijau', Cicil: 'oranye', 'Belum Bayar': 'merah' }[st] || 'abu';
@@ -76,7 +78,7 @@ export function riwayatHTML(spp, lain) {
   for (const r of [...spp.map((x) => ({ ...x, jenis: 'spp' })), ...lain]) {
     const o = g.get(r.no_kwitansi) || { no: r.no_kwitansi, tgl: r.tanggal_bayar, created: r.created_at, total: 0, ket: [] };
     o.total += r.nominal;
-    o.ket.push(r.jenis === 'spp' ? `SPP ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][r.bulan - 1]} ${r.tahun}` : JENIS_LABEL[r.jenis]);
+    o.ket.push(r.jenis === 'spp' ? `SPP ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][r.bulan - 1]} ${r.tahun}` : labelJenis(r.jenis));
     g.set(r.no_kwitansi, o);
   }
   const list = [...g.values()].sort((a, b) => (a.created < b.created ? 1 : -1));

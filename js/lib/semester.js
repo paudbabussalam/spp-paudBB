@@ -1,5 +1,6 @@
 // Logika tahun ajaran (Juli–Juni) & status SPP per bulan
 import { NAMA_BULAN, hariIni, parseTgl } from './format.js';
+import { state } from './state.js';
 
 /** '2026/2027' -> { th1: 2026, th2: 2027 } */
 export function parseTA(ta) {
@@ -32,9 +33,30 @@ export function semesterSekarang() {
 
 export const kunciBulan = (bulan, tahun) => `${tahun}-${String(bulan).padStart(2, '0')}`;
 
-export function nominalSPP(siswa, pengaturan) {
-  return siswa.nominal_spp_khusus ?? pengaturan.nominal_spp;
+/** Tarif SPP semester (null jika tidak diatur -> pakai nominal standar) */
+export function tarifSemester(ta, semester) {
+  const t = state.tarif.find((x) => x.tahun_ajaran === ta && x.semester === semester);
+  return t ? t.nominal : null;
 }
+/** Nominal SPP standar untuk satu semester (tanpa keringanan siswa) */
+export function nominalStandar(pengaturan, ta, semester) {
+  return tarifSemester(ta, semester) ?? pengaturan.nominal_spp;
+}
+/**
+ * Nominal SPP seorang siswa. Urutan: keringanan siswa -> tarif semester -> nominal standar.
+ * Tanpa bulan/tahun: nominal untuk semester berjalan.
+ */
+export function nominalSPP(siswa, pengaturan, bulan, tahun) {
+  if (siswa.nominal_spp_khusus !== null && siswa.nominal_spp_khusus !== undefined) return siswa.nominal_spp_khusus;
+  if (!bulan) { const k = semesterSekarang(); bulan = k.bulan; tahun = k.tahun; }
+  return nominalStandar(pengaturan, taDari(bulan, tahun), semesterDari(bulan));
+}
+/** Nominal SPP siswa untuk satu semester tertentu */
+export const nominalSPPSemester = (siswa, pengaturan, ta, semester) =>
+  nominalSPP(siswa, pengaturan, semester === 1 ? 7 : 1, semester === 1 ? parseTA(ta).th1 : parseTA(ta).th2);
+/** Jumlah rupiah untuk daftar bulan [{bulan, tahun}] */
+export const totalSPP = (siswa, pengaturan, daftar) =>
+  daftar.reduce((a, b) => a + nominalSPP(siswa, pengaturan, b.bulan, b.tahun), 0);
 
 /**
  * Status satu bulan untuk seorang siswa.
@@ -46,7 +68,7 @@ export function statusBulan(siswa, bulan, tahun, bayarMap, pengaturan) {
   if (bayarMap && bayarMap.has(k)) return 'lunas';
   const masuk = parseTgl(siswa.tanggal_masuk);
   if (masuk && kunciBulan(bulan, tahun) < kunciBulan(masuk.m, masuk.y)) return 'tidak_wajib';
-  if (nominalSPP(siswa, pengaturan) === 0) return 'bebas';
+  if (nominalSPP(siswa, pengaturan, bulan, tahun) === 0) return 'bebas';
   if (siswa.status && siswa.status !== 'aktif') return 'tidak_wajib';
   const now = parseTgl(hariIni());
   const kNow = kunciBulan(now.m, now.y);
