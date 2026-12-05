@@ -1,8 +1,8 @@
 import { getSiswa, sppSiswa, lainSiswa, tagihanSiswa, gantiQR } from '../lib/db.js';
 import { state, isAdmin, navigasi } from '../lib/state.js';
 import { h, rupiah, tglIndo, waLink } from '../lib/format.js';
-import { petaBayar, tunggakanSiswa } from '../lib/semester.js';
-import { kepalaSiswaHTML, gridBulanHTML, LEGENDA, hitungTagihan, badgeStatusTagihan, riwayatHTML } from '../lib/komponen.js';
+import { petaBayar, tunggakanSiswa, totalSPP } from '../lib/semester.js';
+import { kepalaSiswaHTML, gridBulanHTML, LEGENDA, ringkasTagihan, badgeStatusTagihan, riwayatHTML } from '../lib/komponen.js';
 import { dialogBatal } from '../lib/batal.js';
 import { konfirmasi, gagal, sukses } from '../lib/ui.js';
 
@@ -13,14 +13,14 @@ export async function render(el, [id]) {
   if (!s) { el.innerHTML = '<div class="card empty">Data siswa tidak ditemukan. <a href="#/siswa">Kembali</a></div>'; return; }
   const peta = petaBayar(spp).get(s.id) || new Map();
   const tunggak = tunggakanSiswa(s, ta, peta, p);
-  const tg = hitungTagihan(tagihan, lain, p);
+  const tg = ringkasTagihan(tagihan, lain);
 
   el.innerHTML = `
   <div class="page-head">
     <a href="#/siswa" class="btn polos">← Data Siswa</a>
     <div class="row">
       <a class="btn oranye" href="#/bayar/${s.id}">💰 Bayar SPP</a>
-      <a class="btn garis" href="#/bayar/${s.id}?tab=lain">Uang Masuk & Seragam</a>
+      <a class="btn garis" href="#/bayar/${s.id}?tab=lain">🎒 Biaya Lain</a>
       <a class="btn garis" href="#/kartu?siswa=${s.id}">🪪 Cetak Kartu</a>
       <a class="btn polos" href="#/siswa/${s.id}/edit">✏️ Ubah</a>
     </div>
@@ -41,17 +41,17 @@ export async function render(el, [id]) {
       ${isAdmin() ? '<button class="btn kecil polos mt" id="b-qr">🔄 Buat Ulang QR (kartu hilang)</button>' : ''}
     </div>
     <div class="card">
-      <h2>Uang Masuk & Seragam</h2>
+      <div class="row between"><h2 style="margin:0">Biaya Lain</h2><a class="small" href="#/bayar/${s.id}?tab=lain">Bayar / tambah tagihan →</a></div>
       <div class="table-wrap"><table class="tbl">
-        <thead><tr><th>Jenis</th><th class="num">Tagihan</th><th class="num">Dibayar</th><th class="num">Sisa</th><th>Status</th></tr></thead>
-        <tbody>${tg.map((t) => `<tr><td>${t.label}</td><td class="num">${rupiah(t.total)}</td><td class="num">${rupiah(t.sudah)}</td><td class="num">${rupiah(t.sisa)}</td><td>${badgeStatusTagihan(t.status)}</td></tr>`).join('')}</tbody>
+        <thead><tr><th>Jenis</th><th>TA</th><th class="num">Tagihan</th><th class="num">Dibayar</th><th class="num">Sisa</th><th>Status</th></tr></thead>
+        <tbody>${tg.length ? tg.map((t) => `<tr><td>${h(t.label)}</td><td class="small nowrap">${h(t.ta)}</td><td class="num">${rupiah(t.total)}</td><td class="num">${rupiah(t.sudah)}</td><td class="num">${rupiah(t.sisa)}</td><td>${badgeStatusTagihan(t.status)}</td></tr>`).join('') : '<tr><td colspan="6" class="muted center">Belum ada tagihan biaya.</td></tr>'}</tbody>
       </table></div>
     </div>
   </div>
 
   <div class="card mt">
     <div class="row between"><h2>Status SPP · TA ${h(ta)}</h2>
-      ${tunggak.length ? `<span class="badge merah">Belum bayar s.d. bulan ini: ${tunggak.length} bulan (${rupiah(tunggak.length * (s.nominal_spp_khusus ?? p.nominal_spp))})</span>` : '<span class="badge hijau">Tidak ada tunggakan</span>'}</div>
+      ${tunggak.length ? `<span class="badge merah">Belum bayar s.d. bulan ini: ${tunggak.length} bulan (${rupiah(totalSPP(s, p, tunggak))})</span>` : '<span class="badge hijau">Tidak ada tunggakan</span>'}</div>
     ${LEGENDA}
     ${gridBulanHTML(s, ta, peta, p)}
   </div>

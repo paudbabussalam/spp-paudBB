@@ -1,6 +1,7 @@
 // Template dokumen: kop surat, tanda tangan, kwitansi, kartu SPP
-import { h, rupiah, angka, tglIndo, tglPendek, terbilang, NAMA_BULAN, JENIS_LABEL } from './format.js';
-import { bulanSemester, labelSemester, statusBulan, kunciBulan, nominalSPP } from './semester.js';
+import { h, rupiah, angka, tglIndo, tglPendek, terbilang, NAMA_BULAN } from './format.js';
+import { labelJenis } from './state.js';
+import { bulanSemester, labelSemester, statusBulan, kunciBulan, nominalSPPSemester } from './semester.js';
 
 export const LOGO = 'assets/logo.png';
 
@@ -31,7 +32,7 @@ export function ttdHTML(p, tanggal) {
 export function kwitansiHTML(p, siswa, { spp = [], lain = [] }, no, petugas = '') {
   const baris = [
     ...spp.map((r) => ({ ket: `SPP ${NAMA_BULAN[r.bulan - 1]} ${r.tahun}`, nominal: r.nominal })),
-    ...lain.map((r) => ({ ket: `${JENIS_LABEL[r.jenis]}${r.catatan ? ' (' + r.catatan + ')' : ''}`, nominal: r.nominal })),
+    ...lain.map((r) => ({ ket: `${labelJenis(r.jenis)}${r.catatan ? ' (' + r.catatan + ')' : ''}`, nominal: r.nominal })),
   ];
   const total = baris.reduce((a, b) => a + b.nominal, 0);
   const tgl = (spp[0] || lain[0] || {}).tanggal_bayar;
@@ -63,7 +64,7 @@ export function kwitansiHTML(p, siswa, { spp = [], lain = [] }, no, petugas = ''
 export function pesanWAKwitansi(p, siswa, { spp = [], lain = [] }, no) {
   const baris = [
     ...spp.map((r) => `• SPP ${NAMA_BULAN[r.bulan - 1]} ${r.tahun}: ${rupiah(r.nominal)}`),
-    ...lain.map((r) => `• ${JENIS_LABEL[r.jenis]}: ${rupiah(r.nominal)}`),
+    ...lain.map((r) => `• ${labelJenis(r.jenis)}: ${rupiah(r.nominal)}`),
   ];
   const total = [...spp, ...lain].reduce((a, b) => a + b.nominal, 0);
   const tgl = (spp[0] || lain[0] || {}).tanggal_bayar;
@@ -85,7 +86,7 @@ ${p.nama_singkat}`;
  * @param bayarMap Map kunciBulan->row (null = kartu kosong)
  */
 export function kartuHTML(p, siswa, ta, semester, qrSvg, bayarMap = null) {
-  const nominal = nominalSPP(siswa, p);
+  const nominal = nominalSPPSemester(siswa, p, ta, semester);
   const bulan = bulanSemester(ta, semester);
   const rows = bulan.map((b, i) => {
     let tgl = '', paraf = '', nom = nominal === 0 ? 'Bebas' : angka(nominal), kelas = '';

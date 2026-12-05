@@ -1,6 +1,7 @@
 import { getSiswa, tambahSiswa, ubahSiswa, hapusSiswa, buatTagihan, daftarSiswa } from '../lib/db.js';
 import { state, isAdmin } from '../lib/state.js';
 import { h, rupiah, hariIni } from '../lib/format.js';
+import { nominalSPP } from '../lib/semester.js';
 import { dataForm, gagal, sukses, konfirmasi, denganLoading } from '../lib/ui.js';
 
 export async function render(el, params) {
@@ -11,6 +12,7 @@ export async function render(el, params) {
   const v = (k) => h(s?.[k] ?? '');
   const mode = !s || s.nominal_spp_khusus === null ? 'normal' : s.nominal_spp_khusus === 0 ? 'bebas' : 'khusus';
   const kelompok = [...new Set([...p.daftar_kelompok, s?.kelompok].filter(Boolean))];
+  const biayaBaru = state.jenisBiaya.filter((j) => j.aktif && j.berlaku === 'baru' && j.nominal > 0);
 
   el.innerHTML = `
   <div class="page-head">
@@ -46,7 +48,7 @@ export async function render(el, params) {
 
     <h2 class="mt">SPP</h2>
     <div class="field">
-      <label class="check"><input type="radio" name="mode_spp" value="normal" ${mode === 'normal' ? 'checked' : ''}/> Normal (${rupiah(p.nominal_spp)}/bulan)</label>
+      <label class="check"><input type="radio" name="mode_spp" value="normal" ${mode === 'normal' ? 'checked' : ''}/> <span>Normal — mengikuti tarif SPP semester (sekarang ${rupiah(nominalSPP({ nominal_spp_khusus: null }, p))}/bulan)</span></label>
       <label class="check"><input type="radio" name="mode_spp" value="khusus" ${mode === 'khusus' ? 'checked' : ''}/> Keringanan (nominal khusus)</label>
       <label class="check"><input type="radio" name="mode_spp" value="bebas" ${mode === 'bebas' ? 'checked' : ''}/> Bebas SPP (gratis)</label>
     </div>
@@ -56,10 +58,12 @@ export async function render(el, params) {
     </div>
 
     ${!s ? `
-    <h2 class="mt">Uang Masuk & Seragam</h2>
-    <label class="check"><input type="checkbox" name="buat_tagihan" ${p.nominal_uang_masuk || p.nominal_seragam ? 'checked' : 'disabled'} />
-      Buat tagihan Uang Masuk (${rupiah(p.nominal_uang_masuk)}) dan Seragam (${rupiah(p.nominal_seragam)})</label>
-    ${!p.nominal_uang_masuk && !p.nominal_seragam ? '<div class="hint">Nominal belum diatur. Admin dapat mengisinya di menu Pengaturan.</div>' : '<div class="hint">Matikan untuk siswa lama yang sudah melunasi sebelum memakai aplikasi ini.</div>'}` : ''}
+    <h2 class="mt">Biaya Saat Masuk</h2>
+    ${biayaBaru.length ? `
+      <p class="small muted" style="margin-top:0">Centang biaya yang ditagihkan untuk siswa ini (Tahun Ajaran ${h(p.tahun_ajaran_aktif)}). Matikan centang untuk siswa lama yang sudah melunasi sebelum memakai aplikasi ini.</p>
+      ${biayaBaru.map((j) => `<label class="check"><input type="checkbox" name="biaya" value="${h(j.kode)}" checked /> <span>${h(j.nama)} — <b>${rupiah(j.nominal)}</b></span></label>`).join('')}
+      <div class="small mt">Total: <b id="total-biaya">${rupiah(biayaBaru.reduce((x, j) => x + j.nominal, 0))}</b></div>`
+    : '<div class="hint">Belum ada jenis biaya untuk siswa baru. Admin dapat mengaturnya di Pengaturan → Jenis Biaya.</div>'}` : ''}
 
     <div class="row mt between">
       <div>${s && isAdmin() ? '<button type="button" class="btn merah kecil" id="b-hapus">Hapus Siswa</button>' : ''}</div>
@@ -74,6 +78,10 @@ export async function render(el, params) {
     el.querySelector('#box-nom').classList.toggle('hidden', m !== 'khusus');
   };
   f.querySelectorAll('[name=mode_spp]').forEach((r) => r.addEventListener('change', sinkron));
+  f.querySelectorAll('[name=biaya]').forEach((c) => c.addEventListener('change', () => {
+    const tot = biayaBaru.filter((j) => f.querySelector(`[name=biaya][value="${j.kode}"]`)?.checked).reduce((x, j) => x + j.nominal, 0);
+    el.querySelector('#total-biaya').textContent = rupiah(tot);
+  }));
   sinkron();
 
   f.addEventListener('submit', (e) => {
@@ -113,13 +121,11 @@ export async function render(el, params) {
             && x.nama_wali.trim().toLowerCase() === data.nama_wali.toLowerCase());
           if (sama && !(await konfirmasi('Data mungkin ganda', `<p>Sudah ada siswa <b>${h(sama.nama_anak)}</b> dengan wali <b>${h(sama.nama_wali)}</b> (NIS ${h(sama.nis)}, status ${h(sama.status)}).</p><p>Tetap tambahkan sebagai siswa baru?</p>`, { ya: 'Tetap Tambahkan' }))) return;
           const baru = await tambahSiswa(data);
-          if (f.buat_tagihan?.checked) {
-            if (p.nominal_uang_masuk) await buatTagihan(baru.id, 'uang_masuk', p.nominal_uang_masuk);
-            if (p.nominal_seragam) await buatTagihan(baru.id, 'seragam', p.nominal_seragam);
-          }
+          const dipilih = [...f.querySelectorAll('[name=biaya]:checked')].map((x) => x.value);
+          for (const kode of dipilih) await buatTagihan(baru.id, kode);
           sukses(`${baru.nama_anak} ditambahkan (NIS ${baru.nis}).`);
-          const lanjut = f.buat_tagihan?.checked
-            ? await konfirmasi('Siswa baru tersimpan', `<p>Catat pembayaran <b>uang masuk & seragam</b> untuk <b>${h(baru.nama_anak)}</b> sekarang?</p>`, { ya: 'Ya, Catat Sekarang', kelas: 'oranye' })
+          const lanjut = dipilih.length
+            ? await konfirmasi('Siswa baru tersimpan', `<p>Catat pembayaran <b>biaya masuk</b> untuk <b>${h(baru.nama_anak)}</b> sekarang?</p>`, { ya: 'Ya, Catat Sekarang', kelas: 'oranye' })
             : false;
           location.hash = lanjut ? `#/bayar/${baru.id}?tab=lain` : '#/siswa/' + baru.id;
         }

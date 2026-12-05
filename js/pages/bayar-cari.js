@@ -26,7 +26,7 @@ export async function render(el) {
         <div class="avatar" style="width:42px;height:42px;font-size:1rem">${h(inisial(s.nama_anak))}</div>
         <div class="grow"><b>${h(s.nama_anak)}</b><div class="small muted">${h(s.nis)} · ${h(s.kelompok || '-')} · Wali: ${h(s.nama_wali)}</div></div>
         <a class="btn kecil oranye" href="#/bayar/${s.id}">Bayar SPP</a>
-        <a class="btn kecil garis" href="#/bayar/${s.id}?tab=lain">Uang Masuk/Seragam</a>
+        <a class="btn kecil garis" href="#/bayar/${s.id}?tab=lain">Biaya Lain</a>
       </div>`).join('') : '<div class="empty">Tidak ditemukan.</div>';
   };
   tampil();

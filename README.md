@@ -13,9 +13,10 @@ Aplikasi web untuk mencatat pembayaran **SPP bulanan (Rp 40.000)**, **uang masuk
 | Fitur | Keterangan |
 |---|---|
 | Data siswa | Tambah, ubah, cari, filter, ekspor Excel, **import dari Excel** (template tersedia) |
+| **SPP per semester** | Nominal SPP bisa berbeda tiap semester (Pengaturan → SPP per Semester). Jika kosong, dipakai SPP standar |
 | SPP bulanan | Grid 12 bulan (Semester 1: Juli–Desember, Semester 2: Januari–Juni); bisa bayar beberapa bulan sekaligus. Tiap bulan hanya bisa lunas sekali |
 | Keringanan | Nominal SPP khusus atau **bebas SPP**, wajib dengan keterangan |
-| Uang masuk & seragam | Sekali bayar saat masuk; **boleh dicicil**; nominal diatur di Pengaturan |
+| **Jenis biaya bebas** | Uang masuk, seragam, dana pembangunan, ATK, daftar ulang, atau biaya lain buatan admin. Atur nominal dan kapan ditagihkan: saat siswa baru mendaftar, otomatis saat **daftar ulang** (naik ke kelompok tertentu), atau manual (tombol *Tagihkan* ke semua/satu kelompok). **Boleh dicicil** |
 | Kwitansi | Nomor otomatis `KW/BBS/2026/12/0001`, terbilang, cetak A5 atau **printer thermal 58 mm**, **kirim bukti ke WhatsApp wali** |
 | **Kartu SPP + QR** | Per anak per semester, berisi nama anak & wali. Cetak 2 kartu per A4 atau 1 per A5; versi kosong (diisi tangan) atau terisi (cap LUNAS) |
 | **Scan QR** | Kamera HP memindai kartu, lalu halaman pembayaran anak langsung terbuka. Tersedia juga input NIS manual |
@@ -92,6 +93,17 @@ Kamera hanya berfungsi di alamat `https://` (GitHub Pages sudah https). Izinkan 
 
 **Kartu SPP hilang?**
 Buka Detail Siswa → **Buat Ulang QR** (admin), lalu cetak ulang kartunya. QR pada kartu lama otomatis tidak berlaku.
+
+**Mengubah nominal biaya atau menambah jenis biaya baru?**
+Pengaturan → **Jenis Biaya Selain SPP**. Klik ✏️ Ubah untuk mengganti nominal, atau ➕ Tambah Jenis Biaya. Pilih kapan ditagihkan:
+- *Siswa baru*: muncul tercentang saat menambah siswa baru.
+- *Daftar ulang*: ditagihkan otomatis saat **Naik Tahun Ajaran** ke siswa yang naik ke kelompok tujuan (misalnya Kelompok B).
+- *Manual*: gunakan tombol **📋 Tagihkan** untuk menagih semua siswa atau satu kelompok. Siswa yang sudah punya tagihan otomatis dilewati.
+
+Tagihan per siswa juga bisa ditambah di halaman Pembayaran → Biaya Lain → **➕ Tambah Tagihan**. Admin bisa mengubah total tagihan satu siswa (misalnya untuk potongan).
+
+**SPP naik di semester tertentu?**
+Pengaturan → **SPP per Semester**. Isi nominal pada semester yang berbeda, lalu Simpan. Pembayaran yang sudah tercatat tidak berubah.
 
 **Menambah akun guru/petugas?**
 Login sebagai admin, buka Pengaturan → Pengguna Aplikasi → **Tambah Akun**. Isi nama, email, kata sandi (atau tekan 🎲 Acak), lalu pilih peran. Info login bisa langsung dikirim lewat WhatsApp.

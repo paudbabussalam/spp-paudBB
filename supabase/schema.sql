@@ -86,17 +86,17 @@ create index if not exists idx_spp_kw      on public.pembayaran_spp (no_kwitansi
 create table if not exists public.tagihan_lain (
   id             uuid primary key default gen_random_uuid(),
   siswa_id       uuid not null references public.siswa on delete cascade,
-  jenis          text not null check (jenis in ('uang_masuk','seragam')),
+  jenis          text not null,
+  tahun_ajaran   text,
   total_tagihan  int  not null check (total_tagihan >= 0),
-  created_at     timestamptz not null default now(),
-  unique (siswa_id, jenis)
+  created_at     timestamptz not null default now()
 );
 
 create table if not exists public.pembayaran_lain (
   id             uuid primary key default gen_random_uuid(),
   tagihan_id     uuid not null references public.tagihan_lain on delete restrict,
   siswa_id       uuid not null references public.siswa on delete restrict,
-  jenis          text not null check (jenis in ('uang_masuk','seragam')),
+  jenis          text not null,
   nominal        int  not null check (nominal > 0),
   tanggal_bayar  date not null,
   no_kwitansi    text not null,
@@ -161,6 +161,86 @@ create or replace function public.tahun_ajaran_dari(p_bulan int, p_tahun int) re
 language sql immutable as $$
   select case when p_bulan >= 7 then p_tahun || '/' || (p_tahun + 1)
               else (p_tahun - 1) || '/' || p_tahun end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 2b. JENIS BIAYA (selain SPP) & TARIF SPP PER SEMESTER
+-- ---------------------------------------------------------------------
+
+-- Jenis biaya yang bisa diatur admin: uang masuk, seragam, dana pembangunan, ATK, daftar ulang, dll.
+--   berlaku = 'baru'         : ditagihkan saat siswa baru didaftarkan
+--             'daftar_ulang' : ditagihkan otomatis saat Naik Tahun Ajaran untuk siswa yang naik ke kelompok_tujuan
+--             'manual'       : ditagihkan manual (tombol Tagihkan / per siswa)
+create table if not exists public.jenis_biaya (
+  kode             text primary key check (kode ~ '^[a-z0-9_]+$' and kode <> 'spp'),
+  nama             text not null check (length(trim(nama)) > 0),
+  nominal          int  not null default 0 check (nominal >= 0),
+  berlaku          text not null default 'manual' check (berlaku in ('baru','daftar_ulang','manual')),
+  kelompok_tujuan  text,
+  aktif            boolean not null default true,
+  urutan           int not null default 0,
+  created_at       timestamptz not null default now()
+);
+
+-- Nominal SPP per tahun ajaran & semester. Jika tidak diisi, dipakai pengaturan.nominal_spp.
+create table if not exists public.tarif_spp (
+  tahun_ajaran  text not null check (tahun_ajaran ~ '^\d{4}/\d{4}$'),
+  semester      int  not null check (semester in (1,2)),
+  nominal       int  not null check (nominal >= 0),
+  primary key (tahun_ajaran, semester)
+);
+
+create table if not exists public.migrasi (kode text primary key, waktu timestamptz not null default now());
+
+-- Migrasi satu kali: uang masuk & seragam lama menjadi jenis biaya + biaya baru
+do $$
+begin
+  if not exists (select 1 from public.migrasi where kode = 'jenis-biaya-v1') then
+    insert into public.jenis_biaya (kode, nama, nominal, berlaku, kelompok_tujuan, urutan)
+    select 'uang_masuk', 'Uang Masuk', nominal_uang_masuk, 'baru', null, 1 from public.pengaturan where id = 1
+    union all select 'seragam', 'Seragam', nominal_seragam, 'baru', null, 2 from public.pengaturan where id = 1
+    union all select 'dana_pembangunan', 'Dana Pembangunan', 50000, 'baru', null, 3
+    union all select 'uang_atk', 'Uang ATK', 200000, 'baru', null, 4
+    union all select 'daftar_ulang', 'Daftar Ulang', 150000, 'daftar_ulang',
+                     coalesce((select daftar_kelompok[2] from public.pengaturan where id = 1), 'Kelompok B'), 5
+    on conflict (kode) do nothing;
+    insert into public.migrasi (kode) values ('jenis-biaya-v1');
+  end if;
+end $$;
+
+-- Tagihan & pembayaran kini memakai kode jenis_biaya (bukan hanya uang_masuk/seragam)
+alter table public.tagihan_lain    drop constraint if exists tagihan_lain_jenis_check;
+alter table public.pembayaran_lain drop constraint if exists pembayaran_lain_jenis_check;
+alter table public.tagihan_lain    drop constraint if exists tagihan_lain_siswa_id_jenis_key;
+alter table public.tagihan_lain    add column if not exists tahun_ajaran text;
+-- tagihan lama: tahun ajaran = tahun ajaran saat siswa masuk
+update public.tagihan_lain t
+   set tahun_ajaran = public.tahun_ajaran_dari(extract(month from s.tanggal_masuk)::int, extract(year from s.tanggal_masuk)::int)
+  from public.siswa s
+ where s.id = t.siswa_id and t.tahun_ajaran is null;
+-- jenis yang belum terdaftar (jaga-jaga) dibuatkan agar relasi tetap sah
+insert into public.jenis_biaya (kode, nama, berlaku, aktif)
+select distinct t.jenis, initcap(replace(t.jenis, '_', ' ')), 'manual', false
+from public.tagihan_lain t where t.jenis ~ '^[a-z0-9_]+$' and t.jenis <> 'spp'
+on conflict (kode) do nothing;
+alter table public.tagihan_lain alter column tahun_ajaran set not null;
+create unique index if not exists tagihan_lain_unik on public.tagihan_lain (siswa_id, jenis, tahun_ajaran);
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'tagihan_lain_jenis_fkey') then
+    alter table public.tagihan_lain add constraint tagihan_lain_jenis_fkey
+      foreign key (jenis) references public.jenis_biaya (kode) on update cascade on delete restrict;
+  end if;
+end $$;
+
+-- Nominal SPP satu siswa untuk satu bulan: keringanan -> tarif semester -> nominal standar
+create or replace function public.nominal_spp_bulan(p_siswa public.siswa, p_bulan int, p_tahun int)
+returns int language sql stable security definer set search_path = public as $$
+  select coalesce(
+    p_siswa.nominal_spp_khusus,
+    (select nominal from public.tarif_spp
+      where tahun_ajaran = public.tahun_ajaran_dari(p_bulan, p_tahun)
+        and semester = case when p_bulan >= 7 then 1 else 2 end),
+    (select nominal_spp from public.pengaturan where id = 1));
 $$;
 
 -- ---------------------------------------------------------------------
@@ -233,6 +313,12 @@ create trigger trg_log_lain after insert or update or delete on public.pembayara
 drop trigger if exists trg_log_tagihan on public.tagihan_lain;
 create trigger trg_log_tagihan after insert or update or delete on public.tagihan_lain
   for each row execute function public.catat_log();
+drop trigger if exists trg_log_biaya on public.jenis_biaya;
+create trigger trg_log_biaya after insert or update or delete on public.jenis_biaya
+  for each row execute function public.catat_log();
+drop trigger if exists trg_log_tarif on public.tarif_spp;
+create trigger trg_log_tarif after insert or update or delete on public.tarif_spp
+  for each row execute function public.catat_log();
 drop trigger if exists trg_log_siswa on public.siswa;
 create trigger trg_log_siswa after insert or update or delete on public.siswa
   for each row execute function public.catat_log();
@@ -242,6 +328,7 @@ create trigger trg_log_siswa after insert or update or delete on public.siswa
 -- ---------------------------------------------------------------------
 
 -- Bayar SPP beberapa bulan sekaligus. p_bulan = [{"bulan":7,"tahun":2026}, ...]
+-- Nominal tiap bulan mengikuti tarif semester (atau keringanan siswa).
 create or replace function public.bayar_spp(
   p_siswa_id uuid, p_bulan jsonb, p_tanggal date default null, p_catatan text default null)
 returns text
@@ -265,9 +352,6 @@ begin
   end if;
   if v_tgl > public.hari_ini() then raise exception 'Tanggal bayar tidak boleh di masa depan.'; end if;
 
-  v_nom := coalesce(s.nominal_spp_khusus, (select nominal_spp from public.pengaturan where id = 1));
-  if v_nom = 0 then raise exception 'Siswa ini dibebaskan dari SPP (%).', coalesce(s.keterangan_keringanan,'-'); end if;
-
   v_kw := public.buat_no_kwitansi(v_tgl);
 
   for el in select * from jsonb_array_elements(p_bulan) loop
@@ -278,6 +362,10 @@ begin
     end if;
     if make_date(t, b, 1) < date_trunc('month', s.tanggal_masuk)::date then
       raise exception 'Bulan % % sebelum tanggal masuk siswa (tidak wajib).', nama_bln[b], t;
+    end if;
+    v_nom := public.nominal_spp_bulan(s, b, t);
+    if v_nom = 0 then
+      raise exception 'SPP bulan % % untuk % bernilai Rp 0 (bebas SPP).', nama_bln[b], t, s.nama_anak;
     end if;
     begin
       insert into public.pembayaran_spp
@@ -292,49 +380,86 @@ begin
   return v_kw;
 end $$;
 
--- Bayar uang masuk / seragam (boleh cicil)
-create or replace function public.bayar_lain(
-  p_siswa_id uuid, p_jenis text, p_nominal int, p_tanggal date default null, p_catatan text default null)
+-- Fungsi lama (diganti bayar_tagihan)
+drop function if exists public.bayar_lain(uuid, text, int, date, text);
+
+-- Buat tagihan biaya untuk satu siswa (petugas & admin)
+create or replace function public.buat_tagihan(
+  p_siswa_id uuid, p_jenis text, p_tahun_ajaran text default null, p_total int default null)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  jb   public.jenis_biaya%rowtype;
+  v_ta text := coalesce(p_tahun_ajaran, (select tahun_ajaran_aktif from public.pengaturan where id = 1));
+  v_id uuid;
+begin
+  if not public.is_staff() then raise exception 'Akses ditolak. Silakan login.'; end if;
+  select * into jb from public.jenis_biaya where kode = p_jenis;
+  if not found then raise exception 'Jenis biaya tidak dikenal.'; end if;
+  if not exists (select 1 from public.siswa where id = p_siswa_id) then raise exception 'Data siswa tidak ditemukan.'; end if;
+  if coalesce(p_total, jb.nominal) <= 0 then raise exception 'Nominal % belum diatur.', jb.nama; end if;
+  if p_total is not null and not public.is_admin() and p_total <> jb.nominal then
+    raise exception 'Hanya admin yang boleh mengubah nominal tagihan.';
+  end if;
+  insert into public.tagihan_lain (siswa_id, jenis, tahun_ajaran, total_tagihan)
+  values (p_siswa_id, p_jenis, v_ta, coalesce(p_total, jb.nominal))
+  on conflict (siswa_id, jenis, tahun_ajaran) do nothing
+  returning id into v_id;
+  if v_id is null then raise exception 'Tagihan % tahun ajaran % sudah ada untuk siswa ini.', jb.nama, v_ta; end if;
+  return v_id;
+end $$;
+
+-- Tagihkan satu jenis biaya ke banyak siswa aktif sekaligus (admin). Yang sudah punya dilewati.
+create or replace function public.terapkan_biaya(p_jenis text, p_kelompok text default null, p_tahun_ajaran text default null)
+returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  jb   public.jenis_biaya%rowtype;
+  v_ta text := coalesce(p_tahun_ajaran, (select tahun_ajaran_aktif from public.pengaturan where id = 1));
+  n    int;
+begin
+  if not public.is_admin() then raise exception 'Hanya admin.'; end if;
+  select * into jb from public.jenis_biaya where kode = p_jenis;
+  if not found then raise exception 'Jenis biaya tidak dikenal.'; end if;
+  if jb.nominal <= 0 then raise exception 'Nominal % masih Rp 0. Atur dulu nominalnya.', jb.nama; end if;
+  insert into public.tagihan_lain (siswa_id, jenis, tahun_ajaran, total_tagihan)
+  select s.id, jb.kode, v_ta, jb.nominal from public.siswa s
+  where s.status = 'aktif' and (p_kelompok is null or s.kelompok = p_kelompok)
+  on conflict (siswa_id, jenis, tahun_ajaran) do nothing;
+  get diagnostics n = row_count;
+  insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
+  values (auth.uid(), 'TAGIHKAN', 'tagihan_lain', format('%s ke %s siswa (%s, TA %s)', jb.nama, n, coalesce(p_kelompok, 'semua'), v_ta));
+  return n;
+end $$;
+
+-- Bayar tagihan biaya (boleh dicicil)
+create or replace function public.bayar_tagihan(
+  p_tagihan_id uuid, p_nominal int, p_tanggal date default null, p_catatan text default null)
 returns text
 language plpgsql security definer set search_path = public as $$
 declare
   v_tag   public.tagihan_lain%rowtype;
-  v_def   int;
+  v_nama  text;
   v_sudah int;
   v_tgl   date := coalesce(p_tanggal, public.hari_ini());
   v_kw    text;
-  v_label text := case p_jenis when 'uang_masuk' then 'Uang Masuk' else 'Seragam' end;
 begin
   if not public.is_staff() then raise exception 'Akses ditolak. Silakan login.'; end if;
-  if p_jenis not in ('uang_masuk','seragam') then raise exception 'Jenis pembayaran tidak dikenal.'; end if;
   if p_nominal is null or p_nominal <= 0 then raise exception 'Nominal harus lebih dari 0.'; end if;
   if v_tgl > public.hari_ini() then raise exception 'Tanggal bayar tidak boleh di masa depan.'; end if;
-  if not exists (select 1 from public.siswa where id = p_siswa_id) then
-    raise exception 'Data siswa tidak ditemukan.';
-  end if;
-
-  select * into v_tag from public.tagihan_lain where siswa_id = p_siswa_id and jenis = p_jenis for update;
-  if not found then
-    select case p_jenis when 'uang_masuk' then nominal_uang_masuk else nominal_seragam end
-      into v_def from public.pengaturan where id = 1;
-    if coalesce(v_def,0) = 0 then
-      raise exception 'Nominal % belum diatur. Isi dulu di menu Pengaturan.', v_label;
-    end if;
-    insert into public.tagihan_lain (siswa_id, jenis, total_tagihan)
-    values (p_siswa_id, p_jenis, v_def) returning * into v_tag;
-  end if;
-
+  select * into v_tag from public.tagihan_lain where id = p_tagihan_id for update;
+  if not found then raise exception 'Tagihan tidak ditemukan.'; end if;
+  select nama into v_nama from public.jenis_biaya where kode = v_tag.jenis;
   select coalesce(sum(nominal),0) into v_sudah from public.pembayaran_lain where tagihan_id = v_tag.id;
-  if v_sudah >= v_tag.total_tagihan then raise exception '% sudah lunas.', v_label; end if;
+  if v_sudah >= v_tag.total_tagihan then raise exception '% sudah lunas.', v_nama; end if;
   if p_nominal > v_tag.total_tagihan - v_sudah then
-    raise exception 'Nominal melebihi sisa tagihan % (sisa Rp %).', v_label,
+    raise exception 'Nominal melebihi sisa tagihan % (sisa Rp %).', v_nama,
       replace(to_char(v_tag.total_tagihan - v_sudah, 'FM999,999,999'), ',', '.');
   end if;
-
   v_kw := public.buat_no_kwitansi(v_tgl);
   insert into public.pembayaran_lain
     (tagihan_id, siswa_id, jenis, nominal, tanggal_bayar, no_kwitansi, petugas_id, catatan)
-  values (v_tag.id, p_siswa_id, p_jenis, p_nominal, v_tgl, v_kw, auth.uid(), nullif(trim(p_catatan),''));
+  values (v_tag.id, v_tag.siswa_id, v_tag.jenis, p_nominal, v_tgl, v_kw, auth.uid(), nullif(trim(p_catatan),''));
   return v_kw;
 end $$;
 
@@ -357,7 +482,8 @@ begin
   return n1 + n2;
 end $$;
 
--- Naik tahun ajaran: kelompok terakhir -> lulus, lainnya naik satu kelompok
+-- Naik tahun ajaran: kelompok terakhir -> lulus, lainnya naik satu kelompok.
+-- Biaya "daftar ulang" otomatis ditagihkan ke siswa yang naik ke kelompok tujuannya.
 create or replace function public.naik_tahun_ajaran()
 returns text
 language plpgsql security definer set search_path = public as $$
@@ -367,6 +493,10 @@ declare
   n     int;
   baru  text;
   i     int;
+  naik  uuid[] := '{}';
+  ids   uuid[];
+  v_tag int := 0;
+  m     int;
 begin
   if not public.is_admin() then raise exception 'Hanya admin.'; end if;
   select * into p from public.pengaturan where id = 1;
@@ -375,12 +505,21 @@ begin
   if n > 0 then
     update public.siswa set status = 'lulus' where status = 'aktif' and kelompok = k[n];
     for i in reverse n-1 .. 1 loop
-      update public.siswa set kelompok = k[i+1] where status = 'aktif' and kelompok = k[i];
+      with u as (update public.siswa set kelompok = k[i+1] where status = 'aktif' and kelompok = k[i] returning id)
+      select coalesce(array_agg(id), '{}') into ids from u;
+      naik := naik || ids;
     end loop;
   end if;
   update public.pengaturan set tahun_ajaran_aktif = baru, updated_at = now() where id = 1;
+  -- tagihan daftar ulang untuk siswa yang baru saja naik
+  insert into public.tagihan_lain (siswa_id, jenis, tahun_ajaran, total_tagihan)
+  select s.id, jb.kode, baru, jb.nominal
+  from public.siswa s join public.jenis_biaya jb on jb.kelompok_tujuan = s.kelompok
+  where s.id = any(naik) and jb.berlaku = 'daftar_ulang' and jb.aktif and jb.nominal > 0
+  on conflict (siswa_id, jenis, tahun_ajaran) do nothing;
+  get diagnostics v_tag = row_count;
   insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
-  values (auth.uid(), 'NAIK_TA', 'pengaturan', p.tahun_ajaran_aktif || ' -> ' || baru);
+  values (auth.uid(), 'NAIK_TA', 'pengaturan', p.tahun_ajaran_aktif || ' -> ' || baru || ', tagihan daftar ulang: ' || v_tag);
   return baru;
 end $$;
 
@@ -553,13 +692,14 @@ end $$;
 -- 5. VIEW LAPORAN (bisa dibuka di Supabase Table Editor)
 -- ---------------------------------------------------------------------
 
-create or replace view public.v_status_spp_semester with (security_invoker = true) as
+drop view if exists public.v_status_spp_semester;
+create view public.v_status_spp_semester with (security_invoker = true) as
 with ta as (
-  select split_part(tahun_ajaran_aktif,'/',1)::int as th1, tahun_ajaran_aktif, nominal_spp from public.pengaturan where id = 1
+  select split_part(tahun_ajaran_aktif,'/',1)::int as th1, tahun_ajaran_aktif from public.pengaturan where id = 1
 ), bln as (
   select g as urut, case when g <= 6 then g + 6 else g - 6 end as bulan,
          case when g <= 6 then ta.th1 else ta.th1 + 1 end as tahun,
-         case when g <= 6 then 1 else 2 end as semester, ta.tahun_ajaran_aktif, ta.nominal_spp
+         case when g <= 6 then 1 else 2 end as semester, ta.tahun_ajaran_aktif
   from ta, generate_series(1,12) g
 )
 select s.id as siswa_id, s.nis, s.nama_anak, s.nama_wali, s.kelompok, b.tahun_ajaran_aktif as tahun_ajaran,
@@ -567,26 +707,30 @@ select s.id as siswa_id, s.nis, s.nama_anak, s.nama_wali, s.kelompok, b.tahun_aj
        case
          when p.id is not null then 'lunas'
          when make_date(b.tahun,b.bulan,1) < date_trunc('month', s.tanggal_masuk)::date then 'tidak_wajib'
-         when coalesce(s.nominal_spp_khusus, b.nominal_spp) = 0 then 'bebas'
+         when public.nominal_spp_bulan(s, b.bulan, b.tahun) = 0 then 'bebas'
          when make_date(b.tahun,b.bulan,1) <= date_trunc('month', public.hari_ini())::date then 'menunggak'
          else 'belum_jatuh_tempo'
        end as status,
-       p.tanggal_bayar, p.no_kwitansi, p.nominal
+       coalesce(p.nominal, public.nominal_spp_bulan(s, b.bulan, b.tahun)) as nominal,
+       p.tanggal_bayar, p.no_kwitansi
 from public.siswa s
 cross join bln b
 left join public.pembayaran_spp p on p.siswa_id = s.id and p.bulan = b.bulan and p.tahun = b.tahun
 where s.status = 'aktif';
 
-create or replace view public.v_rekap_tagihan_lain with (security_invoker = true) as
-select s.id as siswa_id, s.nis, s.nama_anak, s.nama_wali, s.kelompok, t.jenis, t.total_tagihan,
+drop view if exists public.v_rekap_tagihan_lain;
+create view public.v_rekap_tagihan_lain with (security_invoker = true) as
+select s.id as siswa_id, s.nis, s.nama_anak, s.nama_wali, s.kelompok, t.tahun_ajaran,
+       t.jenis, jb.nama as nama_biaya, t.total_tagihan,
        coalesce(sum(p.nominal),0)::int as sudah_dibayar,
        (t.total_tagihan - coalesce(sum(p.nominal),0))::int as sisa,
        case when coalesce(sum(p.nominal),0) >= t.total_tagihan then 'Lunas'
             when coalesce(sum(p.nominal),0) > 0 then 'Cicil' else 'Belum Bayar' end as status
 from public.tagihan_lain t
 join public.siswa s on s.id = t.siswa_id
+join public.jenis_biaya jb on jb.kode = t.jenis
 left join public.pembayaran_lain p on p.tagihan_id = t.id
-group by s.id, t.id;
+group by s.id, t.id, jb.nama;
 
 -- ---------------------------------------------------------------------
 -- 6. ROW LEVEL SECURITY
@@ -600,6 +744,20 @@ alter table public.tagihan_lain    enable row level security;
 alter table public.pembayaran_lain enable row level security;
 alter table public.nomor_urut      enable row level security;
 alter table public.log_aktivitas   enable row level security;
+alter table public.jenis_biaya     enable row level security;
+alter table public.tarif_spp       enable row level security;
+alter table public.migrasi         enable row level security;
+
+drop policy if exists "jenis_biaya_select" on public.jenis_biaya;
+create policy "jenis_biaya_select" on public.jenis_biaya for select to authenticated using (public.is_staff());
+drop policy if exists "jenis_biaya_tulis" on public.jenis_biaya;
+create policy "jenis_biaya_tulis" on public.jenis_biaya for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "tarif_spp_select" on public.tarif_spp;
+create policy "tarif_spp_select" on public.tarif_spp for select to authenticated using (public.is_staff());
+drop policy if exists "tarif_spp_tulis" on public.tarif_spp;
+create policy "tarif_spp_tulis" on public.tarif_spp for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "profil_select" on public.profil;
 create policy "profil_select" on public.profil for select to authenticated using (public.is_staff());
@@ -623,7 +781,7 @@ create policy "siswa_update" on public.siswa for update to authenticated
 drop policy if exists "siswa_delete" on public.siswa;
 create policy "siswa_delete" on public.siswa for delete to authenticated using (public.is_admin());
 
--- Pembayaran: hanya bisa DIBACA langsung. Menambah lewat fungsi bayar_spp/bayar_lain,
+-- Pembayaran: hanya bisa DIBACA langsung. Menambah lewat fungsi bayar_spp/bayar_tagihan,
 -- membatalkan lewat batal_kwitansi (admin). Petugas tidak bisa ubah/hapus.
 drop policy if exists "spp_select" on public.pembayaran_spp;
 create policy "spp_select" on public.pembayaran_spp for select to authenticated using (public.is_staff());
@@ -633,7 +791,7 @@ create policy "lain_select" on public.pembayaran_lain for select to authenticate
 drop policy if exists "tagihan_select" on public.tagihan_lain;
 create policy "tagihan_select" on public.tagihan_lain for select to authenticated using (public.is_staff());
 drop policy if exists "tagihan_insert" on public.tagihan_lain;
-create policy "tagihan_insert" on public.tagihan_lain for insert to authenticated with check (public.is_staff());
+create policy "tagihan_insert" on public.tagihan_lain for insert to authenticated with check (public.is_admin());
 drop policy if exists "tagihan_update" on public.tagihan_lain;
 create policy "tagihan_update" on public.tagihan_lain for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
@@ -648,21 +806,25 @@ create policy "log_select" on public.log_aktivitas for select to authenticated u
 -- ---------------------------------------------------------------------
 revoke all on all tables in schema public from anon;
 revoke all on public.nomor_urut from authenticated;
+revoke all on public.migrasi from authenticated;
 grant select, insert, update, delete on
   public.profil, public.pengaturan, public.siswa, public.pembayaran_spp,
-  public.tagihan_lain, public.pembayaran_lain, public.log_aktivitas to authenticated;
+  public.tagihan_lain, public.pembayaran_lain, public.log_aktivitas,
+  public.jenis_biaya, public.tarif_spp to authenticated;
 grant select on public.v_status_spp_semester, public.v_rekap_tagihan_lain to authenticated;
 
 revoke execute on all functions in schema public from public, anon;
 grant execute on function
   public.is_staff(), public.is_admin(), public.hari_ini(), public.tahun_ajaran_dari(int,int),
-  public.bayar_spp(uuid,jsonb,date,text), public.bayar_lain(uuid,text,int,date,text),
+  public.bayar_spp(uuid,jsonb,date,text), public.bayar_tagihan(uuid,int,date,text),
+  public.buat_tagihan(uuid,text,text,int), public.terapkan_biaya(text,text,text),
   public.batal_kwitansi(text,text), public.naik_tahun_ajaran(), public.ganti_qr(uuid),
   public.daftar_akun(), public.buat_akun(text,text,text,text), public.reset_sandi_akun(uuid,text),
   public.atur_status_akun(uuid,boolean), public.hapus_akun(uuid), public.hapus_data(text,text,text)
 to authenticated;
 -- Fungsi internal: hanya dipakai dari dalam fungsi lain
 revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date) from authenticated;
+grant execute on function public.nominal_spp_bulan(public.siswa, int, int) to authenticated;
 
 -- Minta Supabase (PostgREST) langsung mengenali fungsi baru
 notify pgrst, 'reload schema';

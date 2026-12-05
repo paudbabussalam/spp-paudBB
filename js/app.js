@@ -1,5 +1,5 @@
 // Aplikasi utama: autentikasi, layout, router (hash)
-import { sb, configOK, getProfil, getPengaturan, pesanError } from './lib/db.js';
+import { sb, configOK, getProfil, getPengaturan, pesanError, daftarJenisBiaya, daftarTarif } from './lib/db.js';
 import { state, isAdmin } from './lib/state.js';
 import { h } from './lib/format.js';
 import { gagal, loadingHTML } from './lib/ui.js';
@@ -61,7 +61,7 @@ function layoutHTML() {
         <button class="btn kecil oranye" data-keluar>Keluar</button>
       </div>
     </aside>
-    <main class="main" id="main"></main>
+    <main class="main"><div id="banner-db"></div><div id="main"></div></main>
     <nav class="bottom-nav">
       <a href="#/" data-nav><span class="ico">🏠</span>Beranda</a>
       <a href="#/siswa" data-nav><span class="ico">👧</span>Siswa</a>
@@ -95,6 +95,9 @@ async function router() {
   }
   const { path, query } = parseHash();
   tandaiMenu(path);
+  const banner = document.getElementById('banner-db');
+  if (banner) banner.innerHTML = state.dbPerluUpdate
+    ? `<div class="alert merah">⚠️ Database belum diperbarui ke versi terbaru. ${isAdmin() ? 'Jalankan ulang seluruh isi <b>supabase/schema.sql</b> di Supabase → SQL Editor, lalu muat ulang halaman.' : 'Hubungi admin.'}</div>` : '';
   const main = document.getElementById('main');
   main.innerHTML = loadingHTML;
   window.scrollTo(0, 0);
@@ -120,11 +123,23 @@ async function tampilLogin() {
   mod.render(app);
 }
 
+/** Muat daftar jenis biaya & tarif SPP semester ke state (dipakai banyak halaman) */
+export async function muatJenisBiaya() {
+  try {
+    const [jb, tarif] = await Promise.all([daftarJenisBiaya(), daftarTarif()]);
+    state.jenisBiaya = jb; state.tarif = tarif; state.dbPerluUpdate = false;
+  } catch (e) {
+    console.warn('Jenis biaya belum tersedia:', e.message);
+    state.jenisBiaya = []; state.tarif = []; state.dbPerluUpdate = true;
+  }
+}
+
 async function muatDataAwal() {
   state.profil = await getProfil(state.session.user.id);
   if (!state.profil) throw new Error('Akun ini belum terdaftar sebagai petugas. Hubungi admin.');
   if (state.profil.aktif === false) throw new Error('Akun ini dinonaktifkan. Hubungi admin.');
   state.pengaturan = await getPengaturan();
+  await muatJenisBiaya();
 }
 
 async function keluar() {
@@ -151,6 +166,7 @@ export async function setelahLogin(session) {
 /** Muat ulang pengaturan & layout (dipakai setelah Pengaturan disimpan) */
 export async function segarkanLayout() {
   state.pengaturan = await getPengaturan();
+  await muatJenisBiaya();
   state.profil = await getProfil(state.session.user.id);
   app.innerHTML = '';
   router();

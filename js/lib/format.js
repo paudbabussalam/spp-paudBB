@@ -2,7 +2,6 @@
 export const NAMA_BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 export const BULAN_SINGKAT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 export const ROMAWI = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
-export const JENIS_LABEL = { spp: 'SPP', uang_masuk: 'Uang Masuk', seragam: 'Seragam' };
 
 const fmtAngka = new Intl.NumberFormat('id-ID');
 export const angka = (n) => fmtAngka.format(Math.round(Number(n) || 0));
