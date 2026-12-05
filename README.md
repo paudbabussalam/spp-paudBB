@@ -105,6 +105,12 @@ Tagihan per siswa juga bisa ditambah di halaman Pembayaran → Biaya Lain → **
 **SPP naik di semester tertentu?**
 Pengaturan → **SPP per Semester**. Isi nominal pada semester yang berbeda, lalu Simpan. Pembayaran yang sudah tercatat tidak berubah.
 
+**Database Supabase "paused" / tidak bisa dibuka setelah libur?**
+Supabase paket gratis menjeda proyek yang tidak dipakai selama 7 hari. Aplikasi ini sudah punya penjaga otomatis: workflow **Jaga Database Tetap Aktif** (`.github/workflows/jaga-database.yml`) mengetuk database setiap **Senin & Kamis pukul 09.23 WITA**, memakai Secrets yang sama dengan deploy. Workflow ini juga membuat commit kecil jika repository 50 hari tanpa perubahan, supaya GitHub tidak mematikan jadwalnya.
+- Cek statusnya di aplikasi: Pengaturan → **Penjagaan Database** (harus berlabel *Berjalan*).
+- Jika ketukan gagal, GitHub mengirim email pemberitahuan ke akun Anda.
+- Jika proyek terlanjur dijeda: buka dashboard Supabase → pilih proyek → **Resume project**. Data tetap utuh.
+
 **Menambah akun guru/petugas?**
 Login sebagai admin, buka Pengaturan → Pengguna Aplikasi → **Tambah Akun**. Isi nama, email, kata sandi (atau tekan 🎲 Acak), lalu pilih peran. Info login bisa langsung dikirim lewat WhatsApp.
 
@@ -150,7 +156,9 @@ Salin `config.example.js` menjadi `config.js` dan isi kuncinya. Jalankan `python
 ├── supabase/
 │   ├── schema.sql          Tabel, keamanan (RLS), fungsi transaksi, view laporan
 │   └── seed.sql            Data contoh (opsional)
-└── .github/workflows/deploy.yml   Deploy otomatis ke GitHub Pages
+└── .github/workflows/
+    ├── deploy.yml          Deploy otomatis ke GitHub Pages
+    └── jaga-database.yml   Ketuk database 2x seminggu agar tidak dijeda Supabase
 ```
 
 ## 🔒 Catatan Keamanan

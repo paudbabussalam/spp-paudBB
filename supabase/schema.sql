@@ -689,6 +689,28 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- 4c. DETAK DATABASE (mencegah proyek Supabase gratis dijeda karena tidak aktif)
+-- ---------------------------------------------------------------------
+-- Dipanggil otomatis oleh GitHub Actions (.github/workflows/jaga-database.yml) 2x seminggu.
+-- Hanya mencatat waktu; tidak membuka data siswa apa pun.
+create table if not exists public.detak (
+  id     int primary key default 1 check (id = 1),
+  waktu  timestamptz not null default now(),
+  jumlah bigint not null default 0
+);
+
+create or replace function public.ping()
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare v public.detak%rowtype;
+begin
+  insert into public.detak (id, waktu, jumlah) values (1, now(), 1)
+  on conflict (id) do update set waktu = now(), jumlah = public.detak.jumlah + 1
+  returning * into v;
+  return jsonb_build_object('ok', true, 'waktu', v.waktu, 'ke', v.jumlah);
+end $$;
+
+-- ---------------------------------------------------------------------
 -- 5. VIEW LAPORAN (bisa dibuka di Supabase Table Editor)
 -- ---------------------------------------------------------------------
 
@@ -747,6 +769,9 @@ alter table public.log_aktivitas   enable row level security;
 alter table public.jenis_biaya     enable row level security;
 alter table public.tarif_spp       enable row level security;
 alter table public.migrasi         enable row level security;
+alter table public.detak           enable row level security;
+drop policy if exists "detak_select" on public.detak;
+create policy "detak_select" on public.detak for select to authenticated using (public.is_staff());
 
 drop policy if exists "jenis_biaya_select" on public.jenis_biaya;
 create policy "jenis_biaya_select" on public.jenis_biaya for select to authenticated using (public.is_staff());
@@ -811,6 +836,8 @@ grant select, insert, update, delete on
   public.profil, public.pengaturan, public.siswa, public.pembayaran_spp,
   public.tagihan_lain, public.pembayaran_lain, public.log_aktivitas,
   public.jenis_biaya, public.tarif_spp to authenticated;
+revoke all on public.detak from anon, authenticated;
+grant select on public.detak to authenticated;
 grant select on public.v_status_spp_semester, public.v_rekap_tagihan_lain to authenticated;
 
 revoke execute on all functions in schema public from public, anon;
@@ -825,6 +852,8 @@ to authenticated;
 -- Fungsi internal: hanya dipakai dari dalam fungsi lain
 revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date) from authenticated;
 grant execute on function public.nominal_spp_bulan(public.siswa, int, int) to authenticated;
+-- ping boleh dipanggil tanpa login (oleh jadwal GitHub Actions memakai anon/publishable key)
+grant execute on function public.ping() to anon, authenticated;
 
 -- Minta Supabase (PostgREST) langsung mengenali fungsi baru
 notify pgrst, 'reload schema';

@@ -1,4 +1,4 @@
-import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif } from '../lib/db.js';
+import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif, getDetak } from '../lib/db.js';
 import { pasangKelolaAkun } from './akun.js';
 import { pasangJenisBiaya } from './jenis-biaya.js';
 import { state, isAdmin } from '../lib/state.js';
@@ -74,6 +74,12 @@ export async function render(el) {
 
   <div class="card mt" id="kelola-akun"></div>
 
+  <div class="card mt" id="jaga-db">
+    <h2>Penjagaan Database</h2>
+    <p class="small muted">Supabase gratis menjeda database yang tidak dipakai 7 hari. Jadwal otomatis di GitHub (Senin & Kamis pagi) mengetuk database agar tetap aktif, termasuk saat libur.</p>
+    <div id="info-detak" class="small">Memeriksa…</div>
+  </div>
+
   <div class="card mt">
     <h2>Backup Data</h2>
     <p class="small muted">Simpan salinan seluruh data secara berkala (misalnya setiap akhir bulan).</p>
@@ -146,6 +152,7 @@ export async function render(el) {
   });
 
   pasangKelolaAkun(el.querySelector('#kelola-akun'));
+  tampilDetak(el.querySelector('#info-detak'));
 
   el.querySelector('#b-bk-xls').addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
     try { await eksporBanyakSheet(await semuaTabel(), `Backup SPP PAUD Babussalam ${hariIni()}`); }
@@ -265,4 +272,25 @@ function pasangTarif(box, p, admin) {
       pasangTarif(box, p, admin);
     } catch (err) { gagal(err); }
   }));
+}
+
+/** Tampilkan kapan database terakhir diketuk oleh jadwal GitHub Actions */
+async function tampilDetak(box) {
+  try {
+    const d = await getDetak();
+    if (!d) {
+      box.innerHTML = '<span class="badge oranye">Belum pernah</span> Jalankan sekali secara manual: GitHub → tab <b>Actions</b> → <b>Jaga Database Tetap Aktif</b> → <b>Run workflow</b>.';
+      return;
+    }
+    const w = new Date(d.waktu);
+    const hari = Math.floor((Date.now() - w.getTime()) / 86400000);
+    const tgl = tglIndo(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Makassar' }).format(w));
+    const jam = w.toLocaleTimeString('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' });
+    const ok = hari <= 4;
+    box.innerHTML = `<span class="badge ${ok ? 'hijau' : 'merah'}">${ok ? 'Berjalan' : 'Perlu dicek'}</span>
+      Ketukan terakhir: <b>${tgl} ${jam} WITA</b> (${hari === 0 ? 'hari ini' : hari + ' hari lalu'}) · total ${d.jumlah} kali.
+      ${ok ? '' : '<br/>Jadwal tidak berjalan lebih dari 4 hari. Buka GitHub → tab Actions → <b>Jaga Database Tetap Aktif</b>; jika ada tulisan "disabled", klik <b>Enable workflow</b>, lalu <b>Run workflow</b>.'}`;
+  } catch {
+    box.innerHTML = '<span class="badge abu">Belum tersedia</span> Jalankan ulang supabase/schema.sql agar fitur ini aktif.';
+  }
 }
