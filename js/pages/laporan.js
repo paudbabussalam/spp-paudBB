@@ -1,7 +1,7 @@
 import { daftarSiswa, sppTA, sppRentang, lainRentang, semuaTagihan, semuaBayarLain, daftarProfil } from '../lib/db.js';
 import { state, labelJenis, isAdmin } from '../lib/state.js';
 import { isiPengingat } from '../lib/pengingat.js';
-import { h, rupiah, angka, tglIndo, tglPendek, hariIni, parseTgl, NAMA_BULAN, BULAN_SINGKAT, ROMAWI, waLink } from '../lib/format.js';
+import { h, rupiah, angka, tglIndo, terbilang, tglPendek, hariIni, parseTgl, NAMA_BULAN, BULAN_SINGKAT, ROMAWI, waLink } from '../lib/format.js';
 import { parseTA, taSebelum, bulanSemester, bulanTA, petaBayar, statusBulan, kunciBulan, labelSemester, semesterSekarang, totalSPP } from '../lib/semester.js';
 import { kopHTML, ttdHTML } from '../lib/doc.js';
 import { ringkasTagihan } from '../lib/komponen.js';
@@ -14,6 +14,8 @@ const TABS = [
   ['tunggakan', '⚠️ Tunggakan SPP'],
   ['tagihan', '🎒 Tagihan Biaya Lain'],
   ['tahunan', '📅 Laporan Tahunan'],
+  ['rekapsiswa', '🧾 Rekap Tunggakan per Siswa'],
+  ['surat', '✉️ Surat Tagihan per Anak'],
 ];
 
 export async function render(el, _p, query) {
@@ -28,7 +30,7 @@ export async function render(el, _p, query) {
   const f = {
     dari: `${now.y}-${String(now.m).padStart(2, '0')}-01`, sampai: hariIni(), jenis: '',
     ta: p.tahun_ajaran_aktif, semester: kini.ta === p.tahun_ajaran_aktif ? kini.semester : 1,
-    kelompok: '', bulanIni: true, nomor: '', tanggal: hariIni(), biaya: '', stTagihan: '', taTagihan: p.tahun_ajaran_aktif,
+    kelompok: '', bulanIni: true, nomor: '', tanggal: hariIni(), biaya: '', stTagihan: '', taTagihan: p.tahun_ajaran_aktif, siswaSurat: '', tataSurat: '2',
   };
   const nomorDefault = (urut = '...') => `${urut}/PAUD-BBS/MGST/${ROMAWI[now.m - 1]}/${now.y}`;
 
@@ -67,6 +69,8 @@ export async function render(el, _p, query) {
     taSemua: () => `<div class="field"><label>Tahun Ajaran</label><select data-f="taTagihan"><option value="">Semua</option>${opsiTA.map((t) => `<option>${t}</option>`).join('')}</select></div>`,
     ta: () => `<div class="field"><label>Tahun Ajaran</label><select data-f="ta">${opsiTA.map((t) => `<option ${t === f.ta ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`,
     sem: () => `<div class="field"><label>Semester</label><select data-f="semester"><option value="1">${labelSemester(1)}</option><option value="2">${labelSemester(2)}</option></select></div>`,
+    siswaSurat: () => `<div class="field"><label>Anak</label><select data-f="siswaSurat"><option value="">Semua anak yang menunggak</option>${siswa.filter((x) => x.status === 'aktif' && filterKel(x)).sort((a, b) => a.nama_anak.localeCompare(b.nama_anak)).map((x) => `<option value="${x.id}">${h(x.nama_anak)}</option>`).join('')}</select></div>`,
+    tataSurat: () => `<div class="field"><label>Tata Letak</label><select data-f="tataSurat"><option value="2">2 surat per lembar A4</option><option value="1">1 surat per lembar A4</option></select></div>`,
     kel: () => `<div class="field"><label>Kelompok</label><select data-f="kelompok"><option value="">Semua</option>${kelompok.map((k) => `<option>${h(k)}</option>`).join('')}</select></div>`,
     bulanIni: () => `<div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" data-f="bulanIni" ${f.bulanIni ? 'checked' : ''}/> Termasuk bulan ${NAMA_BULAN[now.m - 1]}</label></div>`,
     surat: () => `
@@ -78,6 +82,8 @@ export async function render(el, _p, query) {
     rekap: ['ta', 'sem', 'kel', 'surat'],
     tunggakan: ['ta', 'kel', 'bulanIni', 'surat'],
     tagihan: ['taSemua', 'biaya', 'kel', 'surat'],
+    rekapsiswa: ['ta', 'kel', 'bulanIni', 'surat'],
+    surat: ['ta', 'kel', 'siswaSurat', 'bulanIni', 'tataSurat', 'surat'],
     tahunan: ['ta', 'surat'],
   };
 
@@ -89,6 +95,7 @@ export async function render(el, _p, query) {
       i.addEventListener('change', () => {
         const k = i.dataset.f;
         f[k] = i.type === 'checkbox' ? i.checked : k === 'semester' ? Number(i.value) : i.value;
+        if (k === 'kelompok' && tab === 'surat') { f.siswaSurat = ''; gambarFilter(); }
         muat();
       });
     });
@@ -275,7 +282,105 @@ export async function render(el, _p, query) {
     };
   }
 
-  const FN = { pemasukan: lapPemasukan, rekap: lapRekap, tunggakan: lapTunggakan, tagihan: lapTagihan, tahunan: lapTahunan };
+  // ---------- Hitung tunggakan gabungan (SPP + biaya lain) per siswa ----------
+  async function hitungTunggakanSiswa() {
+    const [spp, tagihan, lain] = await Promise.all([sppTA(f.ta), semuaTagihan(), semuaBayarLain()]);
+    const peta = petaBayar(spp);
+    const daftarBulan = bulanTA(f.ta);
+    return siswa.filter((s) => s.status === 'aktif' && filterKel(s)).map((s) => {
+      const m = peta.get(s.id) || new Map();
+      const bln = daftarBulan.filter((b) => { const st = statusBulan(s, b.bulan, b.tahun, m, p); return st === 'menunggak' || (f.bulanIni && st === 'bulan_ini'); });
+      const nSpp = totalSPP(s, p, bln);
+      const biaya = ringkasTagihan(tagihan.filter((t) => t.siswa_id === s.id), lain.filter((x) => x.siswa_id === s.id)).filter((t) => t.sisa > 0);
+      const nLain = biaya.reduce((x, t) => x + t.sisa, 0);
+      return { s, bln, nSpp, biaya, nLain, total: nSpp + nLain };
+    }).filter((x) => x.total > 0).sort((a, b) => (a.s.kelompok || '').localeCompare(b.s.kelompok || '') || a.s.nama_anak.localeCompare(b.s.nama_anak));
+  }
+
+  /** 'Juli – Desember 2026' untuk bulan berurutan; selain itu dipisah koma */
+  function ringkasBulan(bln) {
+    if (!bln.length) return '-';
+    const idx = (b) => b.tahun * 12 + b.bulan;
+    const urut = [...bln].sort((a, b) => idx(a) - idx(b));
+    const grup = [];
+    for (const b of urut) {
+      const g = grup[grup.length - 1];
+      if (g && idx(b) === idx(g[g.length - 1]) + 1) g.push(b); else grup.push([b]);
+    }
+    const nm = (b) => `${NAMA_BULAN[b.bulan - 1]} ${b.tahun}`;
+    return grup.map((g) => (g.length === 1 ? nm(g[0])
+      : g[0].tahun === g[g.length - 1].tahun ? `${NAMA_BULAN[g[0].bulan - 1]} – ${nm(g[g.length - 1])}` : `${nm(g[0])} – ${nm(g[g.length - 1])}`)).join(', ');
+  }
+
+  // ---------- 6. Rekap tunggakan per siswa (gabungan) ----------
+  async function lapRekapSiswa() {
+    const list = await hitungTunggakanSiswa();
+    // kolom biaya: jenis biaya yang punya tunggakan, urut sesuai pengaturan
+    const urut = (k) => state.jenisBiaya.find((j) => j.kode === k)?.urutan ?? 99;
+    const kodeBiaya = [...new Set(list.flatMap((x) => x.biaya.map((t) => t.jenis)))].sort((a, b) => urut(a) - urut(b));
+    const tot = new Array(kodeBiaya.length + 2).fill(0);
+    const data = list.map((x, i) => {
+      const perJenis = kodeBiaya.map((k) => x.biaya.filter((t) => t.jenis === k).reduce((a, t) => a + t.sisa, 0));
+      const v = [x.nSpp, ...perJenis, x.total];
+      v.forEach((n, j) => { tot[j] += n; });
+      return [i + 1, x.s.nama_anak, x.s.kelompok || '-', x.s.nama_wali, x.bln.length ? `${x.bln.length} bln` : '-', ...v];
+    });
+    const judulKolom = ['SPP', ...kodeBiaya.map(labelJenis), 'Total'];
+    const lebar = kodeBiaya.length > 2;
+    const sel = (n) => `<td class="num">${n ? angka(n) : '-'}</td>`;
+    return {
+      judul: 'Rekap Tunggakan per Siswa', orient: lebar ? 'l' : 'p',
+      sub: `SPP Tahun Ajaran ${f.ta} s.d. ${f.bulanIni ? 'bulan' : 'sebelum bulan'} ${NAMA_BULAN[now.m - 1]} ${now.y} + biaya lain yang belum lunas${kelLabel()}`,
+      html: `
+        <table class="doc kecil"><thead><tr><th>No</th><th>Nama Anak</th><th>Kelompok</th><th>Nama Wali</th><th>Bulan SPP</th>${judulKolom.map((j) => `<th>${h(j)} (Rp)</th>`).join('')}</tr></thead>
+        <tbody>${data.map((d) => `<tr><td class="c">${d[0]}</td><td>${h(d[1])}</td><td>${h(d[2])}</td><td>${h(d[3])}</td><td class="c">${d[4]}</td>${d.slice(5, -1).map(sel).join('')}<td class="num"><b>${angka(d[d.length - 1])}</b></td></tr>`).join('')
+          || `<tr><td colspan="${6 + kodeBiaya.length}" class="c">Alhamdulillah, tidak ada tunggakan.</td></tr>`}</tbody>
+        <tfoot><tr><td colspan="5">TOTAL (${list.length} anak)</td>${tot.map((n) => `<td class="num">${angka(n)}</td>`).join('')}</tr></tfoot></table>`,
+      excel: { header: ['No', 'Nama Anak', 'Kelompok', 'Nama Wali', 'Bulan SPP', ...judulKolom.map((j) => `${j} (Rp)`)], rows: data, footer: ['', 'TOTAL', '', '', '', ...tot] },
+      ekstra: list.length ? `<p class="small muted mt">Untuk mencetak surat tagihan per anak dari daftar ini, buka tab <b>✉️ Surat Tagihan per Anak</b>.</p>` : '',
+    };
+  }
+
+  // ---------- 7. Surat tagihan per anak ----------
+  async function lapSurat() {
+    let list = await hitungTunggakanSiswa();
+    if (f.siswaSurat) list = list.filter((x) => x.s.id === f.siswaSurat);
+    const dua = f.tataSurat !== '1';
+    const surat = (x) => {
+      const baris = [
+        ...(x.bln.length ? [{ ket: `SPP ${ringkasBulan(x.bln)} (${x.bln.length} bulan)`, n: x.nSpp }] : []),
+        ...x.biaya.map((t) => ({ ket: `${t.label} (TA ${t.ta})${t.sudah ? ` — sisa dari ${rupiah(t.total)}` : ''}`, n: t.sisa })),
+      ];
+      return `
+      <div class="surat ${dua ? 'setengah' : ''}">
+        ${kopHTML(p)}
+        <div class="doc-title">Surat Pemberitahuan Tagihan</div>
+        ${f.nomor ? `<div class="doc-sub">Nomor: ${h(f.nomor)}</div>` : '<div style="height:6px"></div>'}
+        <table class="meta-surat"><tr><td>Kepada Yth. Bapak/Ibu <b>${h(x.s.nama_wali)}</b>, wali dari ananda <b>${h(x.s.nama_anak)}</b> (${h(x.s.kelompok || '-')}, NIS ${h(x.s.nis)})</td></tr></table>
+        <p class="surat-p">Assalamu'alaikum Wr. Wb.<br/>Dengan hormat, bersama surat ini kami sampaikan rincian pembayaran ananda yang belum kami terima sampai dengan ${tglIndo(f.tanggal)}:</p>
+        <table class="doc"><thead><tr><th style="width:8%">No</th><th>Keterangan</th><th style="width:26%">Jumlah</th></tr></thead>
+          <tbody>${baris.map((b, i) => `<tr><td class="c">${i + 1}</td><td>${h(b.ket)}</td><td class="num">${rupiah(b.n)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="2">TOTAL</td><td class="num">${rupiah(x.total)}</td></tr></tfoot></table>
+        <p class="surat-p"><i>Terbilang: ${h(terbilang(x.total))}</i></p>
+        <p class="surat-p">Mohon kiranya Bapak/Ibu dapat menyelesaikan pembayaran tersebut. Apabila sudah membayar, mohon abaikan surat ini dan tunjukkan kwitansinya kepada bendahara. Atas perhatian dan kerja samanya kami ucapkan terima kasih.<br/>Wassalamu'alaikum Wr. Wb.</p>
+        ${ttdHTML(p, f.tanggal)}
+      </div>`;
+    };
+    const per = dua ? 2 : 1;
+    const papers = [];
+    for (let i = 0; i < list.length; i += per) papers.push(`<div class="paper ${dua ? 'sheet2 surat-lembar' : 'a4p'}">${list.slice(i, i + per).map(surat).join('')}</div>`);
+    return {
+      judul: 'Surat Tagihan', sub: f.siswaSurat ? (list[0]?.s.nama_anak || '-') : `${list.length} anak${kelLabel()}`, orient: 'p',
+      papers: papers.length ? papers : null,
+      kosong: f.siswaSurat ? 'Anak ini tidak memiliki tunggakan.' : 'Alhamdulillah, tidak ada anak yang menunggak.',
+      cetakMargin: dua ? '0' : '12mm',
+      excel: { header: ['No', 'Nama Anak', 'Kelompok', 'Nama Wali', 'Bulan SPP', 'SPP (Rp)', 'Biaya Lain (Rp)', 'Total (Rp)'],
+        rows: list.map((x, i) => [i + 1, x.s.nama_anak, x.s.kelompok || '-', x.s.nama_wali, ringkasBulan(x.bln), x.nSpp, x.nLain, x.total]) },
+      ekstra: list.length ? `<p class="small muted mt">${list.length} surat · ${papers.length} lembar A4${dua ? ' (potong di garis putus-putus)' : ''}.</p>` : '',
+    };
+  }
+
+  const FN = { pemasukan: lapPemasukan, rekap: lapRekap, tunggakan: lapTunggakan, tagihan: lapTagihan, tahunan: lapTahunan, rekapsiswa: lapRekapSiswa, surat: lapSurat };
 
   async function muat() {
     const id = ++token;
@@ -285,6 +390,17 @@ export async function render(el, _p, query) {
       const r = await FN[tab]();
       if (id !== token) return;
       hasil = r;
+      if ('papers' in r) {
+        // laporan berisi banyak halaman siap cetak (mis. surat tagihan)
+        prev.innerHTML = r.papers ? r.papers.join('') : `<div class="empty" style="background:#fff;border-radius:12px">${h(r.kosong || 'Tidak ada data.')}</div>`;
+        if (!r.papers) hasil = null;
+        ekstra.innerHTML = r.ekstra || '';
+        const kepanjangan = [...prev.querySelectorAll('.surat.setengah')].filter((x) => x.scrollHeight - x.clientHeight > 1);
+        if (kepanjangan.length) {
+          ekstra.innerHTML += `<div class="alert mt">⚠️ ${kepanjangan.length} surat terlalu panjang untuk setengah lembar (rinciannya banyak), sehingga bagian bawahnya bisa terpotong. Pilih <b>Tata Letak: 1 surat per lembar A4</b> untuk mencetaknya.</div>`;
+        }
+        return;
+      }
       prev.innerHTML = `
         <div class="paper ${r.orient === 'l' ? 'a4l' : 'a4p'}">
           ${kopHTML(p)}
@@ -305,7 +421,7 @@ export async function render(el, _p, query) {
 
   el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; gambarFilter(); muat(); }));
   const siap = () => { if (!hasil) { gagal('Laporan belum siap.'); return false; } return true; };
-  el.querySelector('#b-cetak').addEventListener('click', () => siap() && cetak(prev, hasil.orient === 'l' ? 'A4 landscape' : 'A4 portrait', '12mm'));
+  el.querySelector('#b-cetak').addEventListener('click', () => siap() && cetak(prev, hasil.orient === 'l' ? 'A4 landscape' : 'A4 portrait', hasil.cetakMargin || '12mm'));
   el.querySelector('#b-pdf').addEventListener('click', () => siap() && unduhPDF(prev, `${hasil.judul} ${hasil.sub}`.slice(0, 90), { orientation: hasil.orient, format: 'a4' }));
   el.querySelector('#b-xls').addEventListener('click', () => siap() && eksporExcel({ p, judul: hasil.judul, sub: hasil.sub, nama: `${hasil.judul} ${hariIni()}`, ...hasil.excel }));
 

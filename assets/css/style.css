@@ -353,3 +353,26 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .kartu-tagihan.dipilih { border-color: var(--biru); background: #FAFCFF; }
 .kartu-tagihan.lunas { border-color: #9AD7B2; }
 .kartu-tagihan input[data-nominal]:disabled { background: var(--abu-muda); color: var(--abu); }
+
+/* Surat tagihan per anak */
+.surat { font-family: 'Times New Roman', Times, serif; color: #000; font-size: 11pt; }
+.surat .surat-p { margin: 6px 0; line-height: 1.4; text-align: justify; }
+.surat .meta-surat { margin: 4px 0; }
+.surat table.doc { margin-top: 4px; }
+.surat.setengah { height: 148.5mm; padding: 5mm 13mm 3mm; overflow: hidden; border-bottom: 1px dashed #888; font-size: 9.5pt; }
+.surat.setengah:last-child { border-bottom: 0; }
+.surat.setengah .kop { gap: 8px; padding-bottom: 3px; }
+.surat.setengah .kop img { width: 44px; height: 44px; }
+.surat.setengah .kop .kop-1 { font-size: 11pt; }
+.surat.setengah .kop .kop-2, .surat.setengah .kop .kop-3 { font-size: 8.5pt; }
+.surat.setengah .kop .kop-4 { font-size: 8pt; }
+.surat.setengah .kop-gap { height: 6px; }
+.surat.setengah .doc-title { font-size: 11pt; margin: 1px 0; }
+.surat.setengah .doc-sub { font-size: 9pt; margin-bottom: 2px; }
+.surat.setengah .meta-surat { margin: 2px 0; }
+.surat.setengah .meta-surat, .surat.setengah .meta-surat td { font-size: 9.5pt; padding: 0 6px 0 0; }
+.surat.setengah .surat-p { margin: 2px 0; line-height: 1.25; }
+.surat.setengah table.doc { font-size: 9pt; margin-top: 2px; }
+.surat.setengah table.doc th, .surat.setengah table.doc td { padding: 1px 5px; }
+.surat.setengah .ttd { margin-top: 3px; font-size: 9pt; }
+.surat.setengah .ttd .nama-ttd { margin-top: 24px; }

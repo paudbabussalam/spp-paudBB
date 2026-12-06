@@ -119,6 +119,10 @@ Browser di Android tidak bisa mengirim langsung ke printer thermal Bluetooth (ya
 
 Di laptop/PC, gunakan tombol **🖨️ Cetak** dan pilih printer thermal di jendela cetak (bukan "Save as PDF"), atur margin *None* dan skala 100%.
 
+**Melihat semua tunggakan per anak (SPP + biaya lain) atau mencetak surat tagihan?**
+- Laporan → **🧾 Rekap Tunggakan per Siswa**: satu tabel per anak berisi tunggakan SPP, setiap jenis biaya lain, dan total. Bisa difilter per kelompok, lalu dicetak/PDF/Excel.
+- Laporan → **✉️ Surat Tagihan per Anak**: surat berkop untuk wali berisi rincian tunggakan dan total. Pilih satu anak atau semua anak yang menunggak; tata letak 2 surat per lembar A4 (hemat kertas, potong di garis putus-putus) atau 1 surat per lembar. Isi nomor surat bila perlu.
+
 **Mengubah isi pesan pengingat tunggakan WhatsApp?**
 Pengaturan → **Pesan Pengingat WhatsApp**. Ubah teksnya, lalu ketuk kode isian seperti `{nama_wali}`, `{nama_anak}`, `{daftar_bulan}`, `{total}`, atau `{biaya_lain}` untuk menyisipkan data tiap anak. Pratinjau di sebelah kanan menunjukkan hasilnya. Tekan **Simpan Pesan**. Tombol *Kembalikan ke pesan bawaan* mengembalikan teks awal.
 
