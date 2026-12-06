@@ -302,7 +302,12 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .paper.thermal .kw { font-family: 'Courier New', monospace; font-size: 8.5pt; }
 .paper.thermal .kw .kw-head { flex-direction: column; text-align: center; }
 .paper.thermal .kw .kw-head img { width: 30px; height: 30px; }
-.paper.thermal .kw .info td:first-child { width: 60px; }
+.paper.thermal .kw .info td:first-child { width: 64px; white-space: nowrap; }
+.paper.thermal .kw .terbilang { background: none; padding: 3px 0; border-top: 1px dashed #000; }
+.paper.thermal.thermal80 { width: 80mm; font-size: 10pt; }
+.paper.thermal.thermal80 .kw { font-size: 10pt; }
+.paper.thermal.thermal80 .kw .rinci th, .paper.thermal.thermal80 .kw .rinci td { font-size: 9.5pt; }
+.paper.thermal.thermal80 .kw .info td:first-child { width: 90px; }
 .paper.thermal .kw .rinci th, .paper.thermal .kw .rinci td { border: 0; border-bottom: 1px dashed #000; padding: 2px 0; font-size: 8pt; }
 .paper.thermal .kw .kw-ttd > div { width: 100%; }
 .paper.thermal .kw .kw-ttd .nm { margin-top: 22px; }
