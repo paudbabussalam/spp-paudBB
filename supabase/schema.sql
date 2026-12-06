@@ -463,6 +463,53 @@ begin
   return v_kw;
 end $$;
 
+-- Bayar beberapa tagihan biaya sekaligus dalam SATU kwitansi (boleh sebagian/cicil per tagihan)
+-- p_items = [{"tagihan_id":"...","nominal":50000}, ...]  (semua tagihan harus milik siswa yang sama)
+create or replace function public.bayar_tagihan_banyak(
+  p_items jsonb, p_tanggal date default null, p_catatan text default null)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  el      jsonb;
+  v_tag   public.tagihan_lain%rowtype;
+  v_nama  text;
+  v_nom   int;
+  v_sudah int;
+  v_siswa uuid;
+  v_tgl   date := coalesce(p_tanggal, public.hari_ini());
+  v_kw    text;
+  v_ids   uuid[] := '{}';
+begin
+  if not public.is_staff() then raise exception 'Akses ditolak. Silakan login.'; end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'Pilih minimal satu biaya yang dibayar.';
+  end if;
+  if v_tgl > public.hari_ini() then raise exception 'Tanggal bayar tidak boleh di masa depan.'; end if;
+  v_kw := public.buat_no_kwitansi(v_tgl);
+  for el in select * from jsonb_array_elements(p_items) loop
+    v_nom := (el->>'nominal')::int;
+    select * into v_tag from public.tagihan_lain where id = (el->>'tagihan_id')::uuid for update;
+    if not found then raise exception 'Tagihan tidak ditemukan.'; end if;
+    if v_tag.id = any(v_ids) then raise exception 'Tagihan yang sama dipilih dua kali.'; end if;
+    v_ids := v_ids || v_tag.id;
+    if v_siswa is null then v_siswa := v_tag.siswa_id;
+    elsif v_siswa <> v_tag.siswa_id then raise exception 'Semua tagihan dalam satu kwitansi harus milik siswa yang sama.';
+    end if;
+    select nama into v_nama from public.jenis_biaya where kode = v_tag.jenis;
+    if v_nom is null or v_nom <= 0 then raise exception 'Nominal % harus lebih dari 0.', v_nama; end if;
+    select coalesce(sum(nominal),0) into v_sudah from public.pembayaran_lain where tagihan_id = v_tag.id;
+    if v_sudah >= v_tag.total_tagihan then raise exception '% sudah lunas.', v_nama; end if;
+    if v_nom > v_tag.total_tagihan - v_sudah then
+      raise exception 'Nominal % melebihi sisa tagihan (sisa Rp %).', v_nama,
+        replace(to_char(v_tag.total_tagihan - v_sudah, 'FM999,999,999'), ',', '.');
+    end if;
+    insert into public.pembayaran_lain
+      (tagihan_id, siswa_id, jenis, nominal, tanggal_bayar, no_kwitansi, petugas_id, catatan)
+    values (v_tag.id, v_tag.siswa_id, v_tag.jenis, v_nom, v_tgl, v_kw, auth.uid(), nullif(trim(p_catatan),''));
+  end loop;
+  return v_kw;
+end $$;
+
 -- Batalkan transaksi berdasarkan nomor kwitansi (khusus admin, wajib alasan)
 create or replace function public.batal_kwitansi(p_no_kwitansi text, p_alasan text)
 returns int
@@ -844,6 +891,7 @@ revoke execute on all functions in schema public from public, anon;
 grant execute on function
   public.is_staff(), public.is_admin(), public.hari_ini(), public.tahun_ajaran_dari(int,int),
   public.bayar_spp(uuid,jsonb,date,text), public.bayar_tagihan(uuid,int,date,text),
+  public.bayar_tagihan_banyak(jsonb,date,text),
   public.buat_tagihan(uuid,text,text,int), public.terapkan_biaya(text,text,text),
   public.batal_kwitansi(text,text), public.naik_tahun_ajaran(), public.ganti_qr(uuid),
   public.daftar_akun(), public.buat_akun(text,text,text,text), public.reset_sandi_akun(uuid,text),

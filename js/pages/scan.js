@@ -8,6 +8,7 @@ const KAMERA_BELAKANG = /back|rear|belakang|environment|utama|world/i;
 const KAMERA_VIRTUAL = /virtual|obs|manycam|snap camera|xsplit|droidcam|iriun|camo/i;
 const KEY_KAMERA = 'scan-kamera';
 const KEY_MIRROR = 'scan-mirror';
+const KEY_PUTAR = 'scan-putar:'; // + id kamera; beberapa webcam laptop memberi gambar terbalik
 
 /** Isi QR kartu: "B:<qr_token>" (juga menerima "BBS:<token>" atau token saja) */
 export function parseIsiQR(teks) {
@@ -38,6 +39,7 @@ export async function render(el) {
       <label for="pilih-kamera" style="margin:0">Kamera</label>
       <select id="pilih-kamera" style="width:auto;max-width:100%;min-width:220px" disabled><option>Mencari kamera…</option></select>
       <button class="btn polos" id="b-mirror" type="button" aria-pressed="false" title="Balik gambar kiri-kanan">↔️ Mirror: <span>Mati</span></button>
+      <button class="btn polos" id="b-putar" type="button" aria-pressed="false" title="Putar gambar 180° (untuk kamera yang terbalik)">🔃 Putar 180°: <span>Mati</span></button>
     </div>
     <div id="qr-reader"></div>
     <p id="status" class="muted mt">Menyalakan kamera…</p>
@@ -59,6 +61,16 @@ export async function render(el) {
   const bUlang = el.querySelector('#b-ulang');
   const sel = el.querySelector('#pilih-kamera');
   const bMirror = el.querySelector('#b-mirror');
+  const bPutar = el.querySelector('#b-putar');
+  const putarAktif = () => baca(KEY_PUTAR + kameraId) === '1';
+  function terapkanPutar() {
+    const on = Boolean(kameraId) && putarAktif();
+    reader.classList.toggle('putar', on);
+    bPutar.setAttribute('aria-pressed', on);
+    bPutar.querySelector('span').textContent = on ? 'Nyala' : 'Mati';
+    bPutar.classList.toggle('oranye', on);
+    bPutar.classList.toggle('polos', !on);
+  }
   const reader = el.querySelector('#qr-reader');
 
   const labelKamera = () => kamera.find((k) => k.id === kameraId)?.label || '';
@@ -151,6 +163,7 @@ export async function render(el) {
       );
       if (!aktif) { await berhenti(); return; }
       terapkanMirror();
+      terapkanPutar();
       status.textContent = 'Arahkan kamera ke QR code kartu SPP.';
     } catch (e) {
       status.innerHTML = `<span style="color:var(--merah)">${h(pesanKamera(e))}</span>`;
@@ -165,6 +178,11 @@ export async function render(el) {
     sel.disabled = true;
     await nyalakan();
     sel.disabled = kamera.length < 2;
+  });
+  bPutar.addEventListener('click', () => {
+    if (!kameraId) return;
+    simpan(KEY_PUTAR + kameraId, putarAktif() ? '0' : '1'); // disimpan per kamera
+    terapkanPutar();
   });
   bMirror.addEventListener('click', () => {
     mirror = mirrorAktif() ? '0' : '1';

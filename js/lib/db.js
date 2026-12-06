@@ -139,6 +139,9 @@ export async function hapusTagihan(id) {
 /** Buat tagihan satu jenis biaya untuk satu siswa (nominal mengikuti jenis biaya; admin boleh mengubah) */
 export const buatTagihan = (siswaId, jenis, tahunAjaran = null, total = null) =>
   rpc('buat_tagihan', { p_siswa_id: siswaId, p_jenis: jenis, p_tahun_ajaran: tahunAjaran, p_total: total });
+/** Bayar beberapa tagihan sekaligus dalam satu kwitansi: items = [{ tagihan_id, nominal }] */
+export const bayarTagihanBanyak = (items, tanggal, catatan) =>
+  rpc('bayar_tagihan_banyak', { p_items: items, p_tanggal: tanggal || null, p_catatan: catatan || null });
 export const bayarTagihan = (tagihanId, nominal, tanggal, catatan) =>
   rpc('bayar_tagihan', { p_tagihan_id: tagihanId, p_nominal: nominal, p_tanggal: tanggal || null, p_catatan: catatan || null });
 

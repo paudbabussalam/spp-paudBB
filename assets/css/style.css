@@ -297,14 +297,14 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .kw .rinci tfoot td { font-weight: bold; }
 .kw .terbilang { font-style: italic; margin-top: 5px; font-size: 9pt; background: #f3f3f3; padding: 3px 6px; }
 .kw .kw-ttd { display: flex; justify-content: flex-end; margin-top: 8px; text-align: center; }
-.kw .kw-ttd div { width: 45%; }
+.kw .kw-ttd > div { width: 45%; }
 .kw .kw-ttd .nm { margin-top: 38px; font-weight: bold; }
 .paper.thermal .kw { font-family: 'Courier New', monospace; font-size: 8.5pt; }
 .paper.thermal .kw .kw-head { flex-direction: column; text-align: center; }
 .paper.thermal .kw .kw-head img { width: 30px; height: 30px; }
 .paper.thermal .kw .info td:first-child { width: 60px; }
 .paper.thermal .kw .rinci th, .paper.thermal .kw .rinci td { border: 0; border-bottom: 1px dashed #000; padding: 2px 0; font-size: 8pt; }
-.paper.thermal .kw .kw-ttd div { width: 100%; }
+.paper.thermal .kw .kw-ttd > div { width: 100%; }
 .paper.thermal .kw .kw-ttd .nm { margin-top: 22px; }
 
 /* ==========================================================
@@ -325,6 +325,8 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .grid > .card + .card, .grid > * + .card { margin-top: 0; }
 /* Mirror kamera scan (hanya tampilan; pemindaian QR tidak terpengaruh) */
 #qr-reader.mirror video { transform: scaleX(-1); }
+#qr-reader.putar video { transform: rotate(180deg); }
+#qr-reader.mirror.putar video { transform: rotate(180deg) scaleX(-1); }
 
 /* HP: cegah isi kartu/angka panjang mendorong lebar halaman */
 .grid > * { min-width: 0; }
@@ -340,3 +342,9 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 
 .zona-bahaya { border: 2px solid var(--merah-muda); }
 .zona-bahaya > summary { cursor: pointer; list-style: revert; padding: .2rem 0; }
+
+/* Kartu tagihan biaya lain */
+.kartu-tagihan { border: 2px solid var(--garis); box-shadow: none; transition: border-color .15s, background .15s; }
+.kartu-tagihan.dipilih { border-color: var(--biru); background: #FAFCFF; }
+.kartu-tagihan.lunas { border-color: #9AD7B2; }
+.kartu-tagihan input[data-nominal]:disabled { background: var(--abu-muda); color: var(--abu); }

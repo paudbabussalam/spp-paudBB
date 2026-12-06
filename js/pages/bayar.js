@@ -1,4 +1,4 @@
-import { getSiswa, sppSiswa, lainSiswa, tagihanSiswa, bayarSPP, bayarTagihan, ubahTagihan, buatTagihan, hapusTagihan } from '../lib/db.js';
+import { getSiswa, sppSiswa, lainSiswa, tagihanSiswa, bayarSPP, bayarTagihanBanyak, ubahTagihan, buatTagihan, hapusTagihan } from '../lib/db.js';
 import { state, isAdmin } from '../lib/state.js';
 import { h, rupiah, hariIni, NAMA_BULAN } from '../lib/format.js';
 import { petaBayar, taSebelum, totalSPP, nominalSPPSemester, labelSemester } from '../lib/semester.js';
@@ -110,8 +110,12 @@ export async function render(el, [id], query) {
     const belumLunas = rows.filter((r) => r.sisa > 0);
 
     const kartu = (t) => `
-      <form class="card" style="border:2px solid ${t.sisa ? 'var(--garis)' : '#9AD7B2'};box-shadow:none" data-id="${t.tagihan.id}">
-        <div class="row between"><h2 style="margin:0">${h(t.label)}</h2>${badgeStatusTagihan(t.status)}</div>
+      <div class="card kartu-tagihan ${t.sisa ? '' : 'lunas'}" data-id="${t.tagihan.id}">
+        <div class="row between">
+          ${t.sisa ? `<label class="check" style="margin:0"><input type="checkbox" data-pilih checked /> <span><b style="font-size:1.1rem;color:var(--biru-tua)">${h(t.label)}</b></span></label>`
+            : `<h2 style="margin:0">${h(t.label)}</h2>`}
+          ${badgeStatusTagihan(t.status)}
+        </div>
         <div class="small muted">Tahun Ajaran ${h(t.ta)}</div>
         <dl class="kv mt">
           <dt>Total tagihan</dt><dd><b>${rupiah(t.total)}</b> ${isAdmin() ? '<button type="button" class="btn kecil polos" data-ubah>Ubah</button>' : ''}</dd>
@@ -119,44 +123,79 @@ export async function render(el, [id], query) {
           <dt>Sisa</dt><dd><b style="color:${t.sisa ? 'var(--merah)' : 'var(--hijau)'}">${rupiah(t.sisa)}</b></dd>
         </dl>
         ${t.sisa === 0 ? '<div class="alert biru" style="margin:0">✅ Sudah lunas.</div>' : `
-        <div class="field mt"><label>Nominal dibayar sekarang</label>
-          <input type="number" name="nominal" min="1" max="${t.sisa}" step="1" value="${t.sisa}" required inputmode="numeric" />
-          <div class="hint">Isi kurang dari sisa jika mencicil.</div></div>
-        <div class="field"><label>Tanggal Bayar</label><input type="date" name="tgl" value="${hariIni()}" max="${hariIni()}" /></div>
-        <div class="field"><label>Catatan</label><input name="cat" placeholder="mis. cicilan ke-1" /></div>
-        <button class="btn hijau penuh">💾 Simpan Pembayaran ${h(t.label)}</button>`}
+        <div class="field mt" style="margin-bottom:0"><label>Dibayar sekarang (Rp)</label>
+          <input type="number" data-nominal min="1" max="${t.sisa}" step="1" value="${t.sisa}" inputmode="numeric" />
+          <div class="hint">Isi kurang dari sisa jika mencicil.</div></div>`}
         ${isAdmin() && t.sudah === 0 ? '<button type="button" class="btn kecil polos mt" data-hapus>🗑 Hapus tagihan ini</button>' : ''}
-      </form>`;
+      </div>`;
 
     isi.innerHTML = `
       <div class="row between mb">
-        <p class="muted small" style="margin:0">Biaya selain SPP. Boleh dicicil.${belumLunas.length ? ` Belum lunas: <b>${rupiah(belumLunas.reduce((a, r) => a + r.sisa, 0))}</b>.` : ''}</p>
+        <p class="muted small" style="margin:0">Centang biaya yang dibayar sekarang — semuanya disimpan dalam <b>satu kwitansi</b>. Boleh dicicil.${belumLunas.length ? ` Belum lunas: <b>${rupiah(belumLunas.reduce((a, r) => a + r.sisa, 0))}</b>.` : ''}</p>
         ${bisaDitambah.length ? '<button type="button" class="btn garis kecil" id="b-tambah-tagihan">➕ Tambah Tagihan</button>' : ''}
       </div>
       ${state.dbPerluUpdate ? '<div class="alert merah">Database belum diperbarui. Admin perlu menjalankan ulang supabase/schema.sql.</div>' : ''}
       ${rows.length ? `<div class="grid grid-2">${rows.map(kartu).join('')}</div>`
-        : '<div class="empty">Belum ada tagihan biaya untuk siswa ini.<br/>Klik <b>➕ Tambah Tagihan</b> untuk menagihkan uang masuk, seragam, ATK, dll.</div>'}`;
+        : '<div class="empty">Belum ada tagihan biaya untuk siswa ini.<br/>Klik <b>➕ Tambah Tagihan</b> untuk menagihkan uang masuk, seragam, ATK, dll.</div>'}
+      ${belumLunas.length ? `
+      <div class="form-grid mt">
+        <div class="field"><label>Tanggal Bayar</label><input type="date" id="tgl-lain" value="${hariIni()}" max="${hariIni()}" /></div>
+        <div class="field"><label>Catatan (opsional)</label><input id="cat-lain" placeholder="mis. cicilan ke-1, dibayar oleh kakek" /></div>
+      </div>
+      <div class="total-bar">
+        <div class="grow"><div class="small">Dipilih: <b id="n-lain">0</b> biaya</div><div class="jml" id="total-lain">Rp 0</div></div>
+        <button type="button" class="btn oranye besar" id="b-simpan-lain">💾 Simpan Pembayaran</button>
+      </div>` : ''}`;
 
-    const cariRow = (el) => rows.find((r) => r.tagihan.id === el.closest('form[data-id]').dataset.id);
+    const cariRow = (el) => rows.find((r) => r.tagihan.id === el.closest('[data-id]').dataset.id);
+    const kartuDipilih = () => [...isi.querySelectorAll('.kartu-tagihan')].filter((k) => k.querySelector('[data-pilih]')?.checked);
+    const hitung = () => {
+      let total = 0;
+      isi.querySelectorAll('.kartu-tagihan').forEach((k) => {
+        const cb = k.querySelector('[data-pilih]');
+        const inp = k.querySelector('[data-nominal]');
+        if (!cb) return;
+        k.classList.toggle('dipilih', cb.checked);
+        inp.disabled = !cb.checked;
+        if (cb.checked) total += parseInt(inp.value, 10) || 0;
+      });
+      const n = kartuDipilih().length;
+      const nEl = isi.querySelector('#n-lain');
+      if (!nEl) return;
+      nEl.textContent = n;
+      isi.querySelector('#total-lain').textContent = rupiah(total);
+      const b = isi.querySelector('#b-simpan-lain');
+      b.disabled = n === 0;
+      b.innerHTML = n > 1 ? `💾 Simpan ${n} Pembayaran` : '💾 Simpan Pembayaran';
+    };
+    isi.addEventListener('input', (e) => { if (e.target.matches('[data-pilih], [data-nominal]')) hitung(); });
+    isi.addEventListener('change', (e) => { if (e.target.matches('[data-pilih]')) hitung(); });
+    hitung();
 
-    isi.querySelectorAll('form[data-id]').forEach((f) => f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const t = cariRow(f);
-      const btn = f.querySelector('button.hijau');
-      const nominal = parseInt(f.nominal.value, 10);
-      if (!(nominal > 0)) { gagal('Nominal harus lebih dari 0.'); return; }
-      if (nominal > t.sisa) { gagal(`Nominal melebihi sisa (${rupiah(t.sisa)}).`); return; }
-      const ok = await konfirmasi(`Konfirmasi ${t.label}`, `<p>Nama anak: <b>${h(s.nama_anak)}</b><br/>${h(t.label)}: <b style="font-size:1.2rem;color:var(--biru)">${rupiah(nominal)}</b>
-        ${nominal < t.sisa ? `<br/><span class="small muted">Cicilan · sisa setelah ini ${rupiah(t.sisa - nominal)}</span>` : '<br/><span class="small" style="color:var(--hijau)">Lunas</span>'}</p>`, { ya: 'Ya, Simpan', kelas: 'hijau' });
+    isi.querySelector('#b-simpan-lain')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const pilih = kartuDipilih().map((k) => ({ t: cariRow(k), nominal: parseInt(k.querySelector('[data-nominal]').value, 10) }));
+      if (!pilih.length) { gagal('Centang minimal satu biaya.'); return; }
+      for (const p of pilih) {
+        if (!(p.nominal > 0)) { gagal(`Nominal ${p.t.label} harus lebih dari 0.`); return; }
+        if (p.nominal > p.t.sisa) { gagal(`Nominal ${p.t.label} melebihi sisa (${rupiah(p.t.sisa)}).`); return; }
+      }
+      const total = pilih.reduce((a, p) => a + p.nominal, 0);
+      const ok = await konfirmasi('Konfirmasi Pembayaran', `
+        <p>Nama anak: <b>${h(s.nama_anak)}</b></p>
+        <table class="tbl small"><tbody>${pilih.map((p) => `<tr><td>${h(p.t.label)}${p.nominal < p.t.sisa ? ' <span class="badge oranye">cicil</span>' : ''}</td><td class="num">${rupiah(p.nominal)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td>Total</td><td class="num">${rupiah(total)}</td></tr></tfoot></table>
+        <p class="small muted">Disimpan dalam satu kwitansi. Pastikan uang sudah diterima.</p>`, { ya: 'Ya, Simpan', kelas: 'hijau' });
       if (!ok) return;
       denganLoading(btn, async () => {
         try {
-          const no = await bayarTagihan(t.tagihan.id, nominal, f.tgl.value, f.cat.value);
-          sukses(`Pembayaran ${t.label} tersimpan.`);
+          const no = await bayarTagihanBanyak(pilih.map((p) => ({ tagihan_id: p.t.tagihan.id, nominal: p.nominal })),
+            isi.querySelector('#tgl-lain').value, isi.querySelector('#cat-lain').value);
+          sukses(`${pilih.length} pembayaran tersimpan dalam satu kwitansi.`);
           location.hash = `#/kwitansi/${encodeURIComponent(no)}?baru=1`;
         } catch (err) { gagal(err); }
       });
-    }));
+    });
 
     isi.querySelectorAll('[data-ubah]').forEach((b) => b.addEventListener('click', async () => {
       const t = cariRow(b);
