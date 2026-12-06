@@ -111,6 +111,14 @@ Supabase paket gratis menjeda proyek yang tidak dipakai selama 7 hari. Aplikasi 
 - Jika ketukan gagal, GitHub mengirim email pemberitahuan ke akun Anda.
 - Jika proyek terlanjur dijeda: buka dashboard Supabase → pilih proyek → **Resume project**. Data tetap utuh.
 
+**Mencetak kwitansi ke printer thermal Bluetooth dari HP Android?**
+Browser di Android tidak bisa mengirim langsung ke printer thermal Bluetooth (yang muncul hanya "Simpan sebagai PDF"). Aplikasi memakai aplikasi gratis **RawBT** sebagai penghubung:
+1. Pasang **RawBT** dari Play Store, lalu sambungkan (pairing) printer di Pengaturan HP → Bluetooth.
+2. Buka RawBT → Pengaturan → pilih printer Bluetooth Anda dan lebar kertas (58/80 mm), lalu tekan Tes.
+3. Di halaman kwitansi, pilih **Thermal 58 mm** atau **80 mm**, lalu tekan **🖨️ Printer Bluetooth**. Jika Android bertanya "Buka dengan", pilih RawBT → Selalu.
+
+Di laptop/PC, gunakan tombol **🖨️ Cetak** dan pilih printer thermal di jendela cetak (bukan "Save as PDF"), atur margin *None* dan skala 100%.
+
 **Menambah akun guru/petugas?**
 Login sebagai admin, buka Pengaturan → Pengguna Aplikasi → **Tambah Akun**. Isi nama, email, kata sandi (atau tekan 🎲 Acak), lalu pilih peran. Info login bisa langsung dikirim lewat WhatsApp.
 

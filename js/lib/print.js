@@ -20,11 +20,11 @@ export async function cetak(sumber, ukuran = 'A4 portrait', margin = '12mm') {
   const root = document.getElementById('print-root');
   root.innerHTML = '';
   sumber.querySelectorAll('.paper').forEach((p) => root.appendChild(p.cloneNode(true)));
-  if (ukuran === 'thermal') {
+  if (ukuran === 'thermal' || ukuran === 'thermal80') {
     // tinggi kertas thermal mengikuti isi
     const p = sumber.querySelector('.paper');
     const tinggi = Math.ceil(p.getBoundingClientRect().height / PX_PER_MM) + 6;
-    ukuran = `58mm ${tinggi}mm`;
+    ukuran = `${ukuran === 'thermal80' ? 80 : 58}mm ${tinggi}mm`;
   }
   let st = document.getElementById('page-style');
   if (!st) { st = document.createElement('style'); st.id = 'page-style'; document.head.appendChild(st); }
