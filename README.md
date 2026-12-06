@@ -119,6 +119,9 @@ Browser di Android tidak bisa mengirim langsung ke printer thermal Bluetooth (ya
 
 Di laptop/PC, gunakan tombol **🖨️ Cetak** dan pilih printer thermal di jendela cetak (bukan "Save as PDF"), atur margin *None* dan skala 100%.
 
+**Mengubah isi pesan pengingat tunggakan WhatsApp?**
+Pengaturan → **Pesan Pengingat WhatsApp**. Ubah teksnya, lalu ketuk kode isian seperti `{nama_wali}`, `{nama_anak}`, `{daftar_bulan}`, `{total}`, atau `{biaya_lain}` untuk menyisipkan data tiap anak. Pratinjau di sebelah kanan menunjukkan hasilnya. Tekan **Simpan Pesan**. Tombol *Kembalikan ke pesan bawaan* mengembalikan teks awal.
+
 **Menambah akun guru/petugas?**
 Login sebagai admin, buka Pengaturan → Pengguna Aplikasi → **Tambah Akun**. Isi nama, email, kata sandi (atau tekan 🎲 Acak), lalu pilih peran. Info login bisa langsung dikirim lewat WhatsApp.
 

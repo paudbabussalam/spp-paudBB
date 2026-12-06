@@ -20,6 +20,7 @@ create table if not exists public.profil (
 
 alter table public.profil add column if not exists aktif boolean not null default true;
 
+
 create table if not exists public.pengaturan (
   id                  int primary key default 1 check (id = 1),
   nama_lembaga        text not null default 'PENDIDIKAN ANAK USIA DINI ( PAUD ) PAUD BABUSSALAM',
@@ -39,6 +40,8 @@ create table if not exists public.pengaturan (
   updated_at          timestamptz not null default now()
 );
 insert into public.pengaturan (id) values (1) on conflict (id) do nothing;
+-- Templat pesan pengingat tunggakan WhatsApp (kosong = pesan bawaan aplikasi)
+alter table public.pengaturan add column if not exists template_pengingat text;
 
 create table if not exists public.siswa (
   id                     uuid primary key default gen_random_uuid(),
