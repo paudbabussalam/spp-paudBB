@@ -1,6 +1,7 @@
 import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif, getDetak } from '../lib/db.js';
 import { pasangKelolaAkun } from './akun.js';
 import { pasangJenisBiaya } from './jenis-biaya.js';
+import { PENGINGAT_BAWAAN, KODE_ISIAN, isiPengingat } from '../lib/pengingat.js';
 import { state, isAdmin } from '../lib/state.js';
 import { segarkanLayout, muatJenisBiaya } from '../app.js';
 import { h, rupiah, hariIni, tglIndo } from '../lib/format.js';
@@ -71,6 +72,8 @@ export async function render(el) {
   <div class="card mt" id="tarif-spp"></div>
 
   <div class="card mt" id="jenis-biaya"></div>
+
+  <div class="card mt" id="pesan-pengingat"></div>
 
   <div class="card mt" id="kelola-akun"></div>
 
@@ -152,6 +155,7 @@ export async function render(el) {
   });
 
   pasangKelolaAkun(el.querySelector('#kelola-akun'));
+  pasangPengingat(el.querySelector('#pesan-pengingat'), p);
   tampilDetak(el.querySelector('#info-detak'));
 
   el.querySelector('#b-bk-xls').addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
@@ -293,4 +297,61 @@ async function tampilDetak(box) {
   } catch {
     box.innerHTML = '<span class="badge abu">Belum tersedia</span> Jalankan ulang supabase/schema.sql agar fitur ini aktif.';
   }
+}
+
+/** Editor templat pesan pengingat tunggakan WhatsApp (admin) */
+function pasangPengingat(box, p) {
+  const contoh = {
+    siswa: { nama_anak: 'Ahmad Fauzan', nama_wali: 'Lalu Hendra', kelompok: 'Kelompok A' },
+    bulan: [{ bulan: 11, tahun: 2026 }, { bulan: 12, tahun: 2026 }],
+    totalSPP: 80000,
+    biayaLain: [{ label: 'Seragam', sisa: 200000 }],
+  };
+  const awal = p.template_pengingat || PENGINGAT_BAWAAN;
+  box.innerHTML = `
+    <h2>Pesan Pengingat WhatsApp</h2>
+    <p class="small muted">Dipakai di Laporan → Tunggakan SPP → <b>Kirim Pengingat WA</b>. Ketuk kode isian untuk menyisipkannya; kode akan diganti otomatis dengan data tiap anak. Gunakan *teks* untuk huruf tebal di WhatsApp.</p>
+    <div class="row mb" style="gap:.35rem">${KODE_ISIAN.map(([k, ket]) => `<button type="button" class="btn kecil polos" data-kode="${k}" title="${h(ket)}">${k}</button>`).join('')}</div>
+    <div class="grid grid-2">
+      <div class="field" style="margin:0"><label for="tpl-pengingat">Isi pesan</label>
+        <textarea id="tpl-pengingat" rows="14" style="font-size:.95rem;line-height:1.45">${h(awal)}</textarea></div>
+      <div><label>Pratinjau (contoh data)</label>
+        <div id="pratinjau-pengingat" style="white-space:pre-wrap;background:#E7FFDB;border:1px solid #c5e8b7;border-radius:12px;padding:.8rem;font-size:.92rem;min-height:300px"></div>
+        <div id="kode-salah" class="alert merah hidden" style="margin:.5rem 0 0"></div></div>
+    </div>
+    <div class="row mt">
+      <button class="btn" id="b-simpan-pengingat">💾 Simpan Pesan</button>
+      <button class="btn polos" id="b-bawaan-pengingat">↺ Kembalikan ke pesan bawaan</button>
+    </div>`;
+  const ta = box.querySelector('#tpl-pengingat');
+  const prev = box.querySelector('#pratinjau-pengingat');
+  const kodeSah = new Set(KODE_ISIAN.map(([k]) => k));
+  const perbarui = () => {
+    prev.textContent = isiPengingat(ta.value, p, contoh);
+    const salah = [...new Set(ta.value.match(/\{\w+\}/g) || [])].filter((k) => !kodeSah.has(k));
+    const box2 = box.querySelector('#kode-salah');
+    box2.classList.toggle('hidden', !salah.length);
+    box2.textContent = salah.length ? `Kode tidak dikenal (tidak akan diganti): ${salah.join(', ')}` : '';
+  };
+  ta.addEventListener('input', perbarui);
+  perbarui();
+  box.querySelectorAll('[data-kode]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.kode;
+    const [a, z] = [ta.selectionStart ?? ta.value.length, ta.selectionEnd ?? ta.value.length];
+    ta.value = ta.value.slice(0, a) + k + ta.value.slice(z);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = a + k.length;
+    perbarui();
+  }));
+  box.querySelector('#b-bawaan-pengingat').addEventListener('click', () => { ta.value = PENGINGAT_BAWAAN; perbarui(); });
+  box.querySelector('#b-simpan-pengingat').addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
+    const isi = ta.value.trim();
+    if (!isi) { gagal('Pesan tidak boleh kosong.'); return; }
+    try {
+      // simpan null jika sama dengan bawaan, agar ikut pembaruan pesan bawaan di versi berikutnya
+      const baru = await simpanPengaturan({ template_pengingat: isi === PENGINGAT_BAWAAN.trim() ? null : isi });
+      state.pengaturan = baru;
+      sukses('Pesan pengingat disimpan.');
+    } catch (err) { gagal(err); }
+  }));
 }

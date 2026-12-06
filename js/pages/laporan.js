@@ -1,5 +1,6 @@
 import { daftarSiswa, sppTA, sppRentang, lainRentang, semuaTagihan, semuaBayarLain, daftarProfil } from '../lib/db.js';
-import { state, labelJenis } from '../lib/state.js';
+import { state, labelJenis, isAdmin } from '../lib/state.js';
+import { isiPengingat } from '../lib/pengingat.js';
 import { h, rupiah, angka, tglIndo, tglPendek, hariIni, parseTgl, NAMA_BULAN, BULAN_SINGKAT, ROMAWI, waLink } from '../lib/format.js';
 import { parseTA, taSebelum, bulanSemester, bulanTA, petaBayar, statusBulan, kunciBulan, labelSemester, semesterSekarang, totalSPP } from '../lib/semester.js';
 import { kopHTML, ttdHTML } from '../lib/doc.js';
@@ -187,16 +188,11 @@ export async function render(el, _p, query) {
     }).filter((x) => x.bln.length).sort((a, b) => b.bln.length - a.bln.length || a.s.nama_anak.localeCompare(b.s.nama_anak));
     const total = list.reduce((a, x) => a + x.jumlah, 0);
     const data = list.map((x, i) => [i + 1, x.s.nama_anak, x.s.kelompok || '-', x.s.nama_wali, x.s.no_hp_wali || '-', x.bln.map((b) => `${BULAN_SINGKAT[b.bulan - 1]} ${String(b.tahun).slice(2)}`).join(', '), x.bln.length, x.jumlah]);
-    const pesan = (x) => `Assalamu'alaikum Bapak/Ibu ${x.s.nama_wali},
-
-Kami dari ${p.nama_singkat} ingin menyampaikan dengan hormat bahwa pembayaran SPP ananda *${x.s.nama_anak}* untuk bulan ${x.bln.map((b) => NAMA_BULAN[b.bulan - 1] + ' ' + b.tahun).join(', ')} belum kami terima.
-
-Total: *${rupiah(x.jumlah)}* (${x.bln.length} bulan).
-
-Mohon dapat diselesaikan bila berkenan. Jika sudah membayar, mohon abaikan pesan ini. Terima kasih atas perhatian dan kerja samanya.
-
-Hormat kami,
-Bendahara ${p.nama_singkat}`;
+    // biaya lain yang belum lunas (untuk {biaya_lain} di templat pengingat)
+    const [tagihan, lain] = await Promise.all([semuaTagihan(), semuaBayarLain()]);
+    const biayaLain = (sid) => ringkasTagihan(tagihan.filter((t) => t.siswa_id === sid), lain.filter((x) => x.siswa_id === sid))
+      .filter((t) => t.sisa > 0).map((t) => ({ label: t.label, sisa: t.sisa }));
+    const pesan = (x) => isiPengingat(p.template_pengingat, p, { siswa: x.s, bulan: x.bln, totalSPP: x.jumlah, biayaLain: biayaLain(x.s.id) });
     return {
       judul: 'Daftar Tunggakan SPP', sub: `Tahun Ajaran ${f.ta} · s.d. ${f.bulanIni ? 'bulan' : 'sebelum bulan'} ${NAMA_BULAN[now.m - 1]} ${now.y}${kelLabel()}`, orient: 'p',
       html: `
@@ -206,7 +202,7 @@ Bendahara ${p.nama_singkat}`;
       excel: { header: ['No', 'Nama Anak', 'Kelompok', 'Nama Wali', 'No HP', 'Bulan Belum Dibayar', 'Jumlah Bulan', 'Total (Rp)'], rows: data, footer: ['', '', '', '', '', '', 'TOTAL', total] },
       ekstra: list.length ? `
         <h2 class="mt">📱 Kirim Pengingat WhatsApp</h2>
-        <p class="small muted">Pesan sopan sudah terisi otomatis. Ketuk tombol untuk membuka WhatsApp.</p>
+        <p class="small muted">Pesan sudah terisi otomatis. Ketuk tombol untuk membuka WhatsApp.${isAdmin() ? ' Isi pesan bisa diubah di <a href="#/pengaturan">Pengaturan → Pesan Pengingat WhatsApp</a>.' : ''}</p>
         <div class="table-wrap"><table class="tbl"><tbody>${list.map((x) => `<tr><td><b>${h(x.s.nama_anak)}</b><div class="small muted">${h(x.s.nama_wali)} · ${x.bln.length} bulan · ${rupiah(x.jumlah)}</div></td>
           <td class="right">${x.s.no_hp_wali ? `<a class="btn kecil hijau" target="_blank" rel="noopener" href="${waLink(x.s.no_hp_wali, pesan(x))}">Kirim Pengingat WA</a>` : '<span class="small muted">No. HP kosong</span>'}</td></tr>`).join('')}</tbody></table></div>` : '',
     };
