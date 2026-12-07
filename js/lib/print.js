@@ -81,7 +81,7 @@ export async function unduhPDF(sumber, nama, { orientation = 'p', format = 'a4' 
  * Ekspor Excel dengan kop di bagian atas
  * @param {object} o { p (pengaturan), judul, sub, header: [], rows: [[]], footer?: [], nama, lebar?: [] }
  */
-export async function eksporExcel({ p, judul, sub = '', header, rows, footer, nama, lebar }) {
+export async function eksporExcel({ p, judul, sub = '', header, rows, footer, nama, lebar, tambahan }) {
   try {
     const XLSX = await libXLSX();
     const n = header.length;
@@ -91,6 +91,7 @@ export async function eksporExcel({ p, judul, sub = '', header, rows, footer, na
       header, ...rows,
     ];
     if (footer) aoa.push(footer);
+    if (tambahan && tambahan.length) aoa.push([], ...tambahan); // mis. ringkasan per lembaga
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!merges'] = [0, 1, 2, 3, 5, 6].map((r) => ({ s: { r, c: 0 }, e: { r, c: Math.max(n - 1, 0) } }));
     ws['!cols'] = (lebar || header.map((hd, i) => {

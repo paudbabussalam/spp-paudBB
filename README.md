@@ -21,6 +21,7 @@ Satu aplikasi bisa dipakai banyak sekolah: **setiap sekolah memasang salinannya 
 | SPP bulanan | Grid 12 bulan (Semester 1: Juli–Desember, Semester 2: Januari–Juni); bisa bayar beberapa bulan sekaligus. Tiap bulan hanya bisa lunas sekali |
 | Keringanan | Nominal SPP khusus atau **bebas SPP**, wajib dengan keterangan |
 | **Jenis biaya bebas** | Uang masuk, seragam, dana pembangunan, ATK, daftar ulang, atau biaya lain buatan admin. Atur nominal dan kapan ditagihkan: saat siswa baru mendaftar, otomatis saat **daftar ulang** (naik ke kelompok tertentu), atau manual (tombol *Tagihkan* ke semua/satu kelompok). **Boleh dicicil** |
+| **Banyak lembaga** | Satu yayasan dengan beberapa lembaga (mis. TK & KB): kop, kepala, kode NIS/kwitansi, SPP & biaya per lembaga; laporan per lembaga atau gabungan dengan ringkasan per lembaga; petugas bisa dibatasi ke satu lembaga |
 | **Identitas & tema** | Nama, alamat (kop), **logo**, **kode sekolah** (untuk NIS & kwitansi), dan **warna tema aplikasi** (9 pilihan siap pakai atau warna sendiri) diatur di Pengaturan |
 | Kwitansi | Nomor otomatis `KW/<kode>/2026/12/0001`, terbilang, cetak A5 atau **printer thermal 58 mm**, **kirim bukti ke WhatsApp wali** |
 | **Kartu SPP + QR** | Per anak per semester, berisi nama anak & wali. Cetak 2 kartu per A4 atau 1 per A5; versi kosong (diisi tangan) atau terisi (cap LUNAS) |
@@ -109,6 +110,18 @@ Buka Data Siswa, centang siswa yang ingin diubah (atau centang kotak di judul ta
 
 **Salah input pembayaran?**
 Admin membuka kwitansi atau Detail Siswa → **Batal**, lalu mengisi alasannya. Pembatalan tercatat di Log Aktivitas.
+
+**Satu yayasan dengan beberapa lembaga (misalnya TK dan KB)?**
+Cukup satu aplikasi dan satu database. Login sebagai admin → Pengaturan:
+1. **SPP Standar & Tahun Ajaran → Daftar Kelompok**: tulis semua kelompok berurutan dari yang terendah, misalnya `KB, TK A, TK B`. Saat naik tahun ajaran, anak KB otomatis naik ke TK A.
+2. **Identitas Umum / Yayasan**: isi nama & alamat yayasan, jabatan penanda tangan (misalnya *Ketua*). Dipakai untuk laporan gabungan.
+3. **Lembaga / Unit → ➕ Tambah Lembaga**: buat lembaga **KB** (kelompok *KB*) dan **TK** (kelompok *TK A, TK B*). Setiap lembaga punya kop, kepala, bendahara, logo, kode NIS/kwitansi, dan SPP standar sendiri. Kolom yang dikosongkan mengikuti identitas umum.
+4. Pilihan **Nomor NIS & kwitansi terpisah per lembaga** (mis. `KB-2026-001`, `KW/TK/2026/12/0001`) bisa dimatikan agar semua memakai satu urutan.
+5. **SPP per Semester**: pilih *Umum* atau *Khusus KB/TK* untuk tarif semester yang berbeda.
+6. **Jenis Biaya → ✏️ Ubah**: isi *Nominal khusus per lembaga* jika nominalnya berbeda (isi 0 jika biaya tidak berlaku untuk lembaga itu). Tombol **Tagihkan** bisa ditujukan ke satu lembaga.
+7. **Pengguna Aplikasi → Akses Lembaga**: petugas bisa dibatasi ke satu lembaga; ia hanya melihat dan mencatat pembayaran siswa lembaga itu (dijaga juga di database).
+
+Hasilnya: kwitansi, kartu SPP, dan surat tagihan otomatis memakai kop lembaga anak masing-masing. Di **Laporan**, pilih **Lembaga**: satu lembaga (kop & tanda tangan lembaga itu) atau **Semua lembaga** (kop yayasan + tabel **Ringkasan per Lembaga** dan total keseluruhan, juga di Excel). Beranda menampilkan ringkasan per lembaga. Sekolah dengan satu lembaga tidak perlu mengisi apa pun di kartu Lembaga / Unit.
 
 **Mengganti logo, nama sekolah, atau warna tema?**
 Login sebagai admin → Pengaturan:

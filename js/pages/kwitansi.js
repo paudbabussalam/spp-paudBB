@@ -5,14 +5,15 @@ import { kwitansiHTML, pesanWAKwitansi } from '../lib/doc.js';
 import { cetak, unduhPDF } from '../lib/print.js';
 import { dialogBatal } from '../lib/batal.js';
 import { modal } from '../lib/ui.js';
+import { identitasSiswa } from '../lib/lembaga.js';
 import { strukKwitansi, alamatRawBT, diAndroid, RAWBT_PLAY_STORE } from '../lib/escpos.js';
 
 export async function render(el, [no], query) {
-  const p = state.pengaturan;
   const data = await kwitansi(no);
   const r0 = data.spp[0] || data.lain[0];
   if (!r0) { el.innerHTML = `<div class="card empty">Kwitansi <b>${h(no)}</b> tidak ditemukan (mungkin sudah dibatalkan).<br/><a href="#/">Beranda</a></div>`; return; }
   const [s, petugas] = await Promise.all([getSiswa(r0.siswa_id), r0.petugas_id ? getProfil(r0.petugas_id).catch(() => null) : null]);
+  const p = identitasSiswa(s); // kop & nama lembaga anak ini (TK/KB/...)
   let ukuran = localStorage.getItem('ukuran-kwitansi') || 'a5k';
 
   el.innerHTML = `

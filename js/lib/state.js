@@ -4,7 +4,8 @@ export const state = {
   profil: null,
   pengaturan: null,
   jenisBiaya: [],   // daftar jenis biaya selain SPP (uang masuk, seragam, ATK, ...)
-  tarif: [],        // tarif SPP per tahun ajaran & semester
+  tarif: [],        // tarif SPP per tahun ajaran & semester (umum / per lembaga)
+  lembaga: [],      // lembaga/unit (mis. KB & TK); kosong = satu lembaga
   dbPerluUpdate: false,
 };
 export const isAdmin = () => state.profil?.peran === 'admin';

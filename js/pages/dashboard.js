@@ -2,6 +2,7 @@ import { daftarSiswa, sppRentang, lainRentang, transaksiTerakhir } from '../lib/
 import { state, labelJenis } from '../lib/state.js';
 import { h, rupiah, angka, tglIndo, hariIni, parseTgl, BULAN_SINGKAT, NAMA_BULAN } from '../lib/format.js';
 import { parseTA, bulanTA, petaBayar, statusBulan } from '../lib/semester.js';
+import { multiLembaga, grupLembaga, lembagaSiswa } from '../lib/lembaga.js';
 
 export async function render(el) {
   const p = state.pengaturan;
@@ -42,6 +43,30 @@ export async function render(el) {
     if (r.created_at > g.created) g.created = r.created_at;
     grup.set(r.no_kwitansi, g);
   }
+  // ringkasan per lembaga (mis. KB & TK)
+  let perLembaga = '';
+  if (multiLembaga()) {
+    const lk = (r) => lembagaSiswa(mapSiswa.get(r.siswa_id));
+    const baris = grupLembaga(siswa, (x) => x.kelompok).map((g) => {
+      const ak = g.items.filter((x) => x.status === 'aktif');
+      const milik = (r) => lk(r) === g.kode;
+      const sppBI = spp.filter((r) => bulanIni(r) && milik(r)).reduce((a, r) => a + r.nominal, 0);
+      const lainBI = lain.filter((r) => bulanIni(r) && milik(r)).reduce((a, r) => a + r.nominal, 0);
+      const totTA = [...spp, ...lain].filter(milik).reduce((a, r) => a + r.nominal, 0);
+      const ng = menunggak.filter((x) => lembagaSiswa(x) === g.kode).length;
+      return { ...g, ak: ak.length, sppBI, lainBI, totTA, ng };
+    });
+    const jml = (k) => baris.reduce((a, b) => a + b[k], 0);
+    perLembaga = `
+    <div class="card mt"><h2>Ringkasan per Lembaga</h2>
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>Lembaga</th><th class="num">Siswa Aktif</th><th class="num">SPP ${NAMA_BULAN[now.m - 1]}</th><th class="num">Biaya Lain ${NAMA_BULAN[now.m - 1]}</th><th class="num">Menunggak SPP</th><th class="num">Total TA ${h(ta)}</th></tr></thead>
+        <tbody>${baris.map((b) => `<tr><td><b>${h(b.nama)}</b></td><td class="num">${angka(b.ak)}</td><td class="num">${rupiah(b.sppBI)}</td><td class="num">${rupiah(b.lainBI)}</td><td class="num">${angka(b.ng)} anak</td><td class="num">${rupiah(b.totTA)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td><b>Total</b></td><td class="num">${angka(jml('ak'))}</td><td class="num">${rupiah(jml('sppBI'))}</td><td class="num">${rupiah(jml('lainBI'))}</td><td class="num">${angka(jml('ng'))} anak</td><td class="num">${rupiah(jml('totTA'))}</td></tr></tfoot>
+      </table></div>
+      <p class="small muted">Rincian per lembaga ada di menu <a href="#/laporan">Laporan</a> (pilih Lembaga).</p>
+    </div>`;
+  }
   const terakhir = [...grup.values()].sort((a, b) => (a.created < b.created ? 1 : -1)).slice(0, 10);
 
   el.innerHTML = `
@@ -58,6 +83,7 @@ export async function render(el) {
     <a class="stat merah" href="#/laporan?tab=tunggakan" style="text-decoration:none;color:inherit">
       <div class="label">Anak Menunggak SPP</div><div class="value">${angka(menunggak.length)}</div></a>
   </div>
+  ${perLembaga}
 
   <div class="grid grid-2 mt">
     <div class="card">

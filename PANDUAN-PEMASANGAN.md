@@ -105,6 +105,7 @@ Nama secret harus **persis** seperti di atas (huruf besar semua).
 5. **SPP Standar & Tahun Ajaran**: isi nominal SPP per bulan, tahun ajaran aktif, dan daftar kelompok/kelas (urut dari yang terendah, misalnya `Kelompok A, Kelompok B` atau `Kelas 1, Kelas 2, …, Kelas 6`).
 6. **Jenis Biaya Selain SPP**: sesuaikan nominal uang masuk, seragam, dll., hapus/nonaktifkan yang tidak dipakai, atau tambah biaya baru.
 7. **Pengguna Aplikasi**: tambahkan akun untuk guru/petugas.
+   > **Satu yayasan dengan beberapa lembaga (misalnya TK dan KB)?** Isi Data Lembaga dengan identitas yayasan, tulis semua kelompok di Daftar Kelompok (mis. `KB, TK A, TK B`), lalu buat setiap lembaga di kartu **Lembaga / Unit**. Langkah lengkapnya ada di README bagian *Satu yayasan dengan beberapa lembaga*.
 8. Masukkan data siswa (Data Siswa → **Import Excel**, unduh templatenya dulu), lalu cetak kartu SPP.
 
 Selesai! 🎉 Cara pakai sehari-hari ada di **README.md**.

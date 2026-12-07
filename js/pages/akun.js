@@ -1,6 +1,7 @@
 // Kelola akun pengguna (khusus admin) — tampil di halaman Pengaturan
-import { daftarAkun, buatAkun, resetSandiAkun, aturStatusAkun, hapusAkun, ubahProfil } from '../lib/db.js';
+import { daftarAkun, buatAkun, resetSandiAkun, aturStatusAkun, hapusAkun, ubahProfil, aturLembagaAkun } from '../lib/db.js';
 import { state } from '../lib/state.js';
+import { multiLembaga } from '../lib/lembaga.js';
 import { h, tglIndo } from '../lib/format.js';
 import { modal, gagal, sukses, konfirmasi, denganLoading, tanya, loadingHTML } from '../lib/ui.js';
 
@@ -64,9 +65,9 @@ export async function pasangKelolaAkun(box) {
   box.innerHTML = `
     <div class="row between"><h2 style="margin:0">Pengguna Aplikasi</h2>
       <button class="btn" id="b-akun-baru">➕ Tambah Akun</button></div>
-    <p class="small muted">Admin bisa membuat akun guru/petugas langsung di sini, tanpa membuka Supabase. Petugas hanya bisa mencatat pembayaran; Admin bisa semua.</p>
+    <p class="small muted">Admin bisa membuat akun guru/petugas langsung di sini, tanpa membuka Supabase. Petugas hanya bisa mencatat pembayaran; Admin bisa semua.${multiLembaga() ? ' Petugas bisa dibatasi ke satu lembaga: ia hanya melihat dan mencatat pembayaran siswa lembaga itu.' : ''}</p>
     <div class="table-wrap"><table class="tbl">
-      <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th>Login Terakhir</th><th>Aksi</th></tr></thead>
+      <thead><tr><th>Nama</th><th>Email</th><th>Peran</th>${multiLembaga() ? '<th>Akses Lembaga</th>' : ''}<th>Status</th><th>Login Terakhir</th><th>Aksi</th></tr></thead>
       <tbody>${akun.map((a) => {
         const diriSendiri = a.id === saya;
         const adminTerakhir = a.peran === 'admin' && a.aktif && adminAktif <= 1;
@@ -76,6 +77,8 @@ export async function pasangKelolaAkun(box) {
           <td><select data-peran style="width:auto" ${diriSendiri || adminTerakhir ? 'disabled title="Harus ada minimal satu admin aktif"' : ''}>
             <option value="petugas" ${a.peran === 'petugas' ? 'selected' : ''}>Petugas</option>
             <option value="admin" ${a.peran === 'admin' ? 'selected' : ''}>Admin</option></select></td>
+          ${multiLembaga() ? `<td>${a.peran === 'admin' ? '<span class="small muted">Semua (admin)</span>' : `<select data-lembaga style="width:auto">
+            <option value="">Semua lembaga</option>${state.lembaga.map((l) => `<option value="${h(l.kode)}" ${a.lembaga === l.kode ? 'selected' : ''}>Hanya ${h(l.nama_singkat)}</option>`).join('')}</select>`}</td>` : ''}
           <td>${a.aktif ? '<span class="badge hijau">Aktif</span>' : '<span class="badge abu">Nonaktif</span>'}</td>
           <td class="small nowrap">${waktuWITA(a.login_terakhir)}</td>
           <td class="nowrap">
@@ -133,6 +136,15 @@ export async function pasangKelolaAkun(box) {
     const a = cari(s);
     try { await ubahProfil(a.id, { peran: s.value }); sukses(`${a.nama} sekarang ${s.value === 'admin' ? 'Admin' : 'Petugas'}.`); }
     catch (e) { gagal(e); }
+    muatUlang();
+  }));
+
+  box.querySelectorAll('[data-lembaga]').forEach((s) => s.addEventListener('change', async () => {
+    const a = cari(s);
+    try {
+      await aturLembagaAkun(a.id, s.value || null);
+      sukses(s.value ? `${a.nama} sekarang hanya bisa mengakses ${state.lembaga.find((l) => l.kode === s.value)?.nama_singkat}.` : `${a.nama} bisa mengakses semua lembaga.`);
+    } catch (e) { gagal(e); }
     muatUlang();
   }));
 
