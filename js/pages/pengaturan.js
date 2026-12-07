@@ -7,6 +7,7 @@ import { segarkanLayout, muatJenisBiaya } from '../app.js';
 import { h, rupiah, hariIni, tglIndo } from '../lib/format.js';
 import { dataForm, gagal, sukses, konfirmasi, denganLoading, tanya, modal } from '../lib/ui.js';
 import { eksporBanyakSheet, unduhTeks } from '../lib/print.js';
+import { PRESET_TEMA, TEMA_BAWAAN, LOGO_BAWAAN, warnaValid, variabelTema, terapkanTema, olahLogo } from '../lib/tema.js';
 import { taSesudah, parseTA, tarifSemester, labelSemester } from '../lib/semester.js';
 
 export async function render(el) {
@@ -48,12 +49,15 @@ export async function render(el) {
       <div class="field" style="grid-column:1/-1"><label>Alamat baris 3</label><input name="alamat_2" value="${h(p.alamat_2)}" required /></div>
       <div class="field"><label>Telepon</label><input name="telepon" value="${h(p.telepon)}" required /></div>
       <div class="field"><label>Email</label><input name="email" type="email" value="${h(p.email)}" required /></div>
-      <div class="field"><label>Nama Kepala PAUD</label><input name="kepala_sekolah" value="${h(p.kepala_sekolah)}" placeholder="untuk tanda tangan laporan" /></div>
+      <div class="field"><label>Kode Sekolah (untuk NIS & kwitansi)</label><input name="kode_sekolah" value="${h(p.kode_sekolah || 'SKL')}" required pattern="[A-Za-z0-9]{2,8}" maxlength="8" style="text-transform:uppercase" />
+        <div class="hint">2–8 huruf/angka, mis. <b>${h(p.kode_sekolah || 'SKL')}</b> → NIS ${h(p.kode_sekolah || 'SKL')}-2026-001, kwitansi KW/${h(p.kode_sekolah || 'SKL')}/2026/12/0001. Mengubahnya hanya berlaku untuk nomor baru.</div></div>
+      <div class="field"><label>Nama Kepala Sekolah</label><input name="kepala_sekolah" value="${h(p.kepala_sekolah)}" placeholder="untuk tanda tangan laporan" /></div>
       <div class="field"><label>Nama Bendahara</label><input name="bendahara" value="${h(p.bendahara)}" placeholder="untuk kartu & laporan" /></div>
     </div>
-    <p class="small muted">Logo diambil dari file <code>assets/logo.png</code> di repository. Ganti file tersebut untuk mengubah logo.</p>
     <button class="btn">💾 Simpan Data Lembaga</button>
   </form>
+
+  <div class="card mt" id="logo-tema"></div>
 
   <form class="card mt" id="f-biaya">
     <h2>SPP Standar & Tahun Ajaran</h2>
@@ -141,7 +145,14 @@ export async function render(el) {
       } catch (err) { gagal(err); }
     });
   });
-  simpan(el.querySelector('#f-lembaga'), (d) => ({ ...d, kepala_sekolah: d.kepala_sekolah || '', bendahara: d.bendahara || '' }));
+  simpan(el.querySelector('#f-lembaga'), (d) => {
+    const kode = String(d.kode_sekolah || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{2,8}$/.test(kode)) throw new Error('Kode sekolah harus 2–8 huruf/angka tanpa spasi.');
+    const data = { ...d, kepala_sekolah: d.kepala_sekolah || '', bendahara: d.bendahara || '', kode_sekolah: kode };
+    if (!('kode_sekolah' in p)) delete data.kode_sekolah; // database lama yang belum diperbarui
+    return data;
+  });
+  pasangLogoTema(el.querySelector('#logo-tema'), p);
   simpan(el.querySelector('#f-biaya'), (d) => {
     const kel = String(d.daftar_kelompok || '').split(',').map((x) => x.trim()).filter(Boolean);
     if (!kel.length) throw new Error('Minimal satu kelompok.');
@@ -159,11 +170,11 @@ export async function render(el) {
   tampilDetak(el.querySelector('#info-detak'));
 
   el.querySelector('#b-bk-xls').addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
-    try { await eksporBanyakSheet(await semuaTabel(), `Backup SPP PAUD Babussalam ${hariIni()}`); }
+    try { await eksporBanyakSheet(await semuaTabel(), `Backup SPP ${p.nama_singkat} ${hariIni()}`); }
     catch (err) { gagal(err); }
   }));
   el.querySelector('#b-bk-json').addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
-    try { unduhTeks(JSON.stringify({ dibuat: new Date().toISOString(), ...(await semuaTabel()) }, null, 2), `Backup SPP PAUD Babussalam ${hariIni()}.json`); }
+    try { unduhTeks(JSON.stringify({ dibuat: new Date().toISOString(), ...(await semuaTabel()) }, null, 2), `Backup SPP ${p.nama_singkat} ${hariIni()}.json`); }
     catch (err) { gagal(err); }
   }));
 
@@ -354,4 +365,94 @@ function pasangPengingat(box, p) {
       sukses('Pesan pengingat disimpan.');
     } catch (err) { gagal(err); }
   }));
+}
+
+/** Kartu Logo Sekolah & Warna Tema */
+function pasangLogoTema(box, p) {
+  const dbLama = !('warna_tema' in p);
+  let logo = p.logo || null;
+  let tema = p.warna_tema || TEMA_BAWAAN.warna_tema;
+  let aksen = p.warna_aksen || TEMA_BAWAAN.warna_aksen;
+  box.innerHTML = `
+    <h2>Logo Sekolah & Warna Tema</h2>
+    ${dbLama ? '<div class="alert merah">Fitur ini membutuhkan database versi terbaru. Jalankan ulang <b>supabase/schema.sql</b> di Supabase → SQL Editor.</div>' : ''}
+    <div class="row" style="align-items:flex-start">
+      <img class="logo-pratinjau" id="lt-logo" alt="Logo" />
+      <div class="grow">
+        <p class="small muted" style="margin-top:0">Logo tampil di halaman login, menu, kop surat, kwitansi, dan kartu SPP. Gunakan gambar persegi (PNG dengan latar transparan paling bagus); gambar akan diperkecil otomatis.</p>
+        <div class="row">
+          <label class="btn garis kecil" style="cursor:pointer">📁 Pilih Gambar Logo<input type="file" accept="image/*" id="lt-file" hidden /></label>
+          <button type="button" class="btn polos kecil" id="lt-hapus-logo">Pakai logo bawaan</button>
+        </div>
+      </div>
+    </div>
+    <h3 class="mt">Pilihan Tema</h3>
+    <div class="tema-pilihan" id="lt-preset">
+      ${PRESET_TEMA.map(([nama, t, a]) => `<button type="button" data-t="${t}" data-a="${a}"><span class="swatch"><i style="background:${t}"></i><i style="background:${a}"></i></span>${h(nama)}</button>`).join('')}
+    </div>
+    <div class="form-grid mt">
+      <div class="field"><label>Warna utama (menu, tombol, judul)</label>
+        <div class="input-warna"><input type="color" id="lt-tema" /><input id="lt-tema-hex" maxlength="7" style="max-width:110px" /></div></div>
+      <div class="field"><label>Warna aksen (tombol Scan, penanda)</label>
+        <div class="input-warna"><input type="color" id="lt-aksen" /><input id="lt-aksen-hex" maxlength="7" style="max-width:110px" /></div></div>
+    </div>
+    <div class="hint mb">Warna utama yang terlalu terang akan digelapkan otomatis agar tulisan tetap terbaca.</div>
+    <div class="tema-contoh mb" id="lt-contoh"></div>
+    <div class="row"><button type="button" class="btn" id="lt-simpan" ${dbLama ? 'disabled' : ''}>💾 Simpan Logo & Tema</button>
+      <button type="button" class="btn polos" id="lt-reset">Kembalikan warna bawaan</button></div>`;
+
+  const $ = (s) => box.querySelector(s);
+  const gambar = () => {
+    $('#lt-logo').src = logo || LOGO_BAWAAN;
+    $('#lt-tema').value = tema; $('#lt-tema-hex').value = tema;
+    $('#lt-aksen').value = aksen; $('#lt-aksen-hex').value = aksen;
+    box.querySelectorAll('#lt-preset button').forEach((b) => b.classList.toggle('dipilih',
+      b.dataset.t.toLowerCase() === tema.toLowerCase() && b.dataset.a.toLowerCase() === aksen.toLowerCase()));
+    const v = variabelTema(tema, aksen);
+    $('#lt-contoh').innerHTML = `
+      <div class="tc-side" style="background:${v['--biru']}">${h(p.nama_singkat)}
+        <span style="background:${v['--oranye']};color:${v['--teks-aksen']}">📷 Scan</span></div>
+      <div class="tc-main" style="background:${v['--latar']}"><b style="color:${v['--biru-tua']}">Contoh tampilan</b>
+        <span class="tc-btn" style="background:${v['--biru']}">Simpan</span>
+        <span class="tc-btn" style="background:${v['--oranye']};color:${v['--teks-aksen']}">Bayar</span>
+        <div class="small" style="margin-top:.5rem;padding:.3rem .5rem;border-radius:8px;background:${v['--oranye-muda']};color:${v['--coklat']}">Pemberitahuan</div></div>`;
+    terapkanTema(tema, aksen); // pratinjau langsung di seluruh aplikasi
+  };
+  gambar();
+
+  box.querySelectorAll('#lt-preset button').forEach((b) => b.addEventListener('click', () => { tema = b.dataset.t; aksen = b.dataset.a; gambar(); }));
+  const pasangWarna = (warna, hex, set) => {
+    $(warna).addEventListener('input', (e) => { set(e.target.value.toUpperCase()); gambar(); });
+    $(hex).addEventListener('change', (e) => {
+      let v = e.target.value.trim(); if (!v.startsWith('#')) v = '#' + v;
+      if (warnaValid(v)) set(v.toUpperCase()); else gagal('Kode warna harus seperti #1D4289.');
+      gambar();
+    });
+  };
+  pasangWarna('#lt-tema', '#lt-tema-hex', (v) => { tema = v; });
+  pasangWarna('#lt-aksen', '#lt-aksen-hex', (v) => { aksen = v; });
+  $('#lt-reset').addEventListener('click', () => { tema = TEMA_BAWAAN.warna_tema; aksen = TEMA_BAWAAN.warna_aksen; gambar(); });
+
+  $('#lt-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try { logo = await olahLogo(file); gambar(); sukses('Logo siap. Tekan "Simpan Logo & Tema" untuk menyimpan.'); }
+    catch (err) { gagal(err); }
+  });
+  $('#lt-hapus-logo').addEventListener('click', () => { logo = null; gambar(); });
+
+  $('#lt-simpan').addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
+    try {
+      await simpanPengaturan({ logo, warna_tema: tema, warna_aksen: aksen });
+      sukses('Logo & tema disimpan.');
+      await segarkanLayout();
+    } catch (err) { gagal(err); }
+  }));
+  // Tinggalkan halaman tanpa menyimpan → kembalikan warna yang tersimpan
+  const pulihkan = () => setTimeout(() => {
+    if (box.isConnected) return;
+    window.removeEventListener('hashchange', pulihkan);
+    terapkanTema(state.pengaturan.warna_tema, state.pengaturan.warna_aksen);
+  }, 0);
+  window.addEventListener('hashchange', pulihkan);
 }

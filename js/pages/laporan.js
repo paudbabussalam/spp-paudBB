@@ -32,7 +32,7 @@ export async function render(el, _p, query) {
     ta: p.tahun_ajaran_aktif, semester: kini.ta === p.tahun_ajaran_aktif ? kini.semester : 1,
     kelompok: '', bulanIni: true, nomor: '', tanggal: hariIni(), biaya: '', stTagihan: '', taTagihan: p.tahun_ajaran_aktif, siswaSurat: '', tataSurat: '2',
   };
-  const nomorDefault = (urut = '...') => `${urut}/PAUD-BBS/MGST/${ROMAWI[now.m - 1]}/${now.y}`;
+  const nomorDefault = (urut = '...') => `${urut}/${p.kode_sekolah || 'SKL'}/${ROMAWI[now.m - 1]}/${now.y}`;
 
   el.innerHTML = `
   <div class="page-head">

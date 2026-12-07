@@ -1,14 +1,14 @@
 // Template dokumen: kop surat, tanda tangan, kwitansi, kartu SPP
 import { h, rupiah, angka, tglIndo, tglPendek, terbilang, NAMA_BULAN } from './format.js';
 import { labelJenis } from './state.js';
+import { logoSrc } from './tema.js';
 import { bulanSemester, labelSemester, statusBulan, kunciBulan, nominalSPPSemester } from './semester.js';
 
-export const LOGO = 'assets/logo.png';
 
 export function kopHTML(p) {
   return `
   <div class="kop">
-    <img src="${LOGO}" alt="Logo" />
+    <img src="${logoSrc(p)}" alt="Logo" />
     <div class="kop-teks">
       <div class="kop-1">${h(p.nama_lembaga)}</div>
       <div class="kop-2">${h(p.alamat_1)}</div>
@@ -39,7 +39,7 @@ export function kwitansiHTML(p, siswa, { spp = [], lain = [] }, no, petugas = ''
   return `
   <div class="kw">
     <div class="kw-head">
-      <img src="${LOGO}" alt="" />
+      <img src="${logoSrc(p)}" alt="" />
       <div><b>${h(p.nama_singkat)}</b><span>${h(p.alamat_2)}</span><span>${h(p.alamat_1)}</span></div>
     </div>
     <h3>KWITANSI</h3>
@@ -102,7 +102,7 @@ export function kartuHTML(p, siswa, ta, semester, qrSvg, bayarMap = null) {
   <div class="kartu">
     <div class="pita"></div>
     <div class="k-head">
-      <img src="${LOGO}" alt="" />
+      <img src="${logoSrc(p)}" alt="" />
       <div><div class="t1">${h(p.nama_singkat)}</div>
         <div class="t2">${h(p.alamat_2)}<br/>${h(p.alamat_1)}</div></div>
     </div>

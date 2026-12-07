@@ -1,14 +1,17 @@
 import { sb, pesanError } from '../lib/db.js';
 import { setelahLogin } from '../app.js';
 import { gagal } from '../lib/ui.js';
+import { h } from '../lib/format.js';
+import { bacaCache, logoSrc, identitasPublik, LOGO_BAWAAN } from '../lib/tema.js';
 
 export function render(app) {
+  const c = bacaCache();
   app.innerHTML = `
   <div class="login-wrap">
     <div class="login-card">
-      <img src="assets/logo.png" alt="Logo PAUD Babussalam" />
-      <h1>PAUD BABUSSALAM</h1>
-      <div class="muted">Sistem Pencatatan SPP · Dusun Mangsit</div>
+      <img src="${logoSrc(null)}" alt="Logo sekolah" id="lg-logo" />
+      <h1 id="lg-nama">${h(c?.nama_singkat || 'Aplikasi SPP')}</h1>
+      <div class="muted">Sistem Pencatatan SPP</div>
       <form id="f-login" autocomplete="on">
         <div class="field"><label for="email">Email</label>
           <input id="email" name="email" type="email" required autocomplete="username" placeholder="nama@email.com" /></div>
@@ -19,6 +22,12 @@ export function render(app) {
       </form>
     </div>
   </div>`;
+  // perbarui nama, logo & warna dari database (tanpa menunggu)
+  identitasPublik(sb).then((d) => {
+    if (!d || !app.querySelector('#lg-nama')) return;
+    if (d.nama_singkat && d.nama_singkat !== 'NAMA SEKOLAH') app.querySelector('#lg-nama').textContent = d.nama_singkat;
+    app.querySelector('#lg-logo').src = d.logo || LOGO_BAWAAN;
+  });
   const f = app.querySelector('#f-login');
   f.addEventListener('submit', async (e) => {
     e.preventDefault();

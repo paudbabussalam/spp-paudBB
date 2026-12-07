@@ -2,6 +2,7 @@
 import { sb, configOK, getProfil, getPengaturan, pesanError, daftarJenisBiaya, daftarTarif } from './lib/db.js';
 import { state, isAdmin } from './lib/state.js';
 import { h } from './lib/format.js';
+import { logoSrc, terapkanIdentitas, identitasBelumDiisi } from './lib/tema.js';
 import { gagal, loadingHTML } from './lib/ui.js';
 
 const app = document.getElementById('app');
@@ -46,18 +47,18 @@ function layoutHTML() {
   return `
   <div class="layout">
     <header class="topbar">
-      <img src="assets/logo.png" alt="" /><b>SPP ${h(p.nama_singkat)}</b>
+      <img src="${logoSrc(p)}" alt="" /><b>SPP ${h(p.nama_singkat)}</b>
       <button class="btn kecil oranye" data-keluar>Keluar</button>
     </header>
     <aside class="sidebar">
-      <div class="brand"><img src="assets/logo.png" alt="Logo" />
+      <div class="brand"><img src="${logoSrc(p)}" alt="Logo" />
         <div><b>${h(p.nama_singkat)}</b><span>Sistem Pencatatan SPP</span></div></div>
       <nav class="nav">
         ${MENU.map((m) => `<a href="${m.href}" class="${m.scan ? 'scan-link' : ''}" data-nav><span class="ico">${m.ico}</span>${m.label}</a>`).join('')}
       </nav>
       <div class="user-box">
         <div><b>${h(state.profil.nama)}</b></div>
-        <div class="muted" style="color:#cdd8f0">${isAdmin() ? 'Admin' : 'Petugas'} · TA ${h(p.tahun_ajaran_aktif)}</div>
+        <div class="muted" style="color:rgba(255,255,255,.75)">${isAdmin() ? 'Admin' : 'Petugas'} · TA ${h(p.tahun_ajaran_aktif)}</div>
         <button class="btn kecil oranye" data-keluar>Keluar</button>
       </div>
     </aside>
@@ -96,8 +97,10 @@ async function router() {
   const { path, query } = parseHash();
   tandaiMenu(path);
   const banner = document.getElementById('banner-db');
-  if (banner) banner.innerHTML = state.dbPerluUpdate
-    ? `<div class="alert merah">⚠️ Database belum diperbarui ke versi terbaru. ${isAdmin() ? 'Jalankan ulang seluruh isi <b>supabase/schema.sql</b> di Supabase → SQL Editor, lalu muat ulang halaman.' : 'Hubungi admin.'}</div>` : '';
+  if (banner) banner.innerHTML = (state.dbPerluUpdate
+    ? `<div class="alert merah">⚠️ Database belum diperbarui ke versi terbaru. ${isAdmin() ? 'Jalankan ulang seluruh isi <b>supabase/schema.sql</b> di Supabase → SQL Editor, lalu muat ulang halaman.' : 'Hubungi admin.'}</div>` : '')
+    + (isAdmin() && identitasBelumDiisi(state.pengaturan) && path !== '/pengaturan'
+      ? `<div class="alert">👋 Selamat datang! Sebelum mulai, lengkapi <b>identitas sekolah</b> (nama, alamat, logo, kode sekolah) dan pilih warna tema. <a href="#/pengaturan">Buka Pengaturan →</a></div>` : '');
   const main = document.getElementById('main');
   main.innerHTML = loadingHTML;
   window.scrollTo(0, 0);
@@ -139,7 +142,9 @@ async function muatDataAwal() {
   if (!state.profil) throw new Error('Akun ini belum terdaftar sebagai petugas. Hubungi admin.');
   if (state.profil.aktif === false) throw new Error('Akun ini dinonaktifkan. Hubungi admin.');
   state.pengaturan = await getPengaturan();
+  terapkanIdentitas(state.pengaturan);
   await muatJenisBiaya();
+  if (!('kode_sekolah' in state.pengaturan)) state.dbPerluUpdate = true; // kolom identitas/tema belum ada
 }
 
 async function keluar() {
@@ -166,7 +171,9 @@ export async function setelahLogin(session) {
 /** Muat ulang pengaturan & layout (dipakai setelah Pengaturan disimpan) */
 export async function segarkanLayout() {
   state.pengaturan = await getPengaturan();
+  terapkanIdentitas(state.pengaturan);
   await muatJenisBiaya();
+  if (!('kode_sekolah' in state.pengaturan)) state.dbPerluUpdate = true;
   state.profil = await getProfil(state.session.user.id);
   app.innerHTML = '';
   router();
@@ -176,7 +183,7 @@ async function mulai() {
   if (!configOK) {
     app.innerHTML = `
       <div class="login-wrap"><div class="login-card">
-        <img src="assets/logo.png" alt="" />
+        <img src="${logoSrc()}" alt="" />
         <h1>Konfigurasi Belum Diisi</h1>
         <p class="muted">File <b>config.js</b> belum berisi alamat & kunci Supabase${window.supabase ? '' : ', atau library Supabase gagal dimuat (cek koneksi internet)'}.</p>
         <p class="small">Lihat langkah di <b>README.md</b>: isi GitHub Secrets <code>SUPABASE_URL</code> dan <code>SUPABASE_ANON_KEY</code>, atau salin <code>config.example.js</code> menjadi <code>config.js</code>.</p>

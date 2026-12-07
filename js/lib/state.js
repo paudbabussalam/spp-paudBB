@@ -8,6 +8,8 @@ export const state = {
   dbPerluUpdate: false,
 };
 export const isAdmin = () => state.profil?.peran === 'admin';
+/** Kode singkat sekolah untuk NIS & nomor kwitansi (mis. SKL) */
+export const kodeSekolah = () => state.pengaturan?.kode_sekolah || 'SKL';
 
 export function navigasi(hash) {
   if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
