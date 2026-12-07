@@ -1,5 +1,6 @@
 /* ==========================================================
-   SPP PAUD BABUSSALAM — warna dari logo
+   APLIKASI SPP SEKOLAH — warna tema bisa diganti di Pengaturan
+   (variabel di bawah diisi ulang oleh js/lib/tema.js)
    ========================================================== */
 :root {
   --biru: #1D4289;
@@ -8,6 +9,11 @@
   --oranye: #F0A229;
   --oranye-muda: #FDF1DC;
   --coklat: #8B4A06;
+  --teks-aksen: #142F63;
+  --latar: #F5F7FB;
+  --latar-2: #FAFBFF;
+  --fokus: rgba(29, 66, 137, .15);
+  --oranye-bayang: rgba(240, 162, 41, .55);
   --hijau: #1E8E4E;
   --hijau-muda: #E3F5EA;
   --merah: #C62828;
@@ -25,7 +31,7 @@
 html, body { margin: 0; padding: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { overflow-x: hidden; }
-body { font-family: var(--font); color: var(--teks); background: #F5F7FB; font-size: 15px; line-height: 1.45; }
+body { font-family: var(--font); color: var(--teks); background: var(--latar); font-size: 15px; line-height: 1.45; }
 a { color: var(--biru); }
 img { max-width: 100%; }
 h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.2; }
@@ -62,7 +68,7 @@ h3 { font-size: 1rem; }
 .nav a { display: flex; align-items: center; gap: .7rem; color: #fff; text-decoration: none; padding: .65rem .8rem; border-radius: 10px; margin-bottom: 2px; font-weight: 600; opacity: .9; }
 .nav a:hover { background: rgba(255,255,255,.1); opacity: 1; }
 .nav a.active { background: #fff; color: var(--biru); opacity: 1; }
-.nav a.scan-link { background: var(--oranye); color: var(--biru-tua); margin: .5rem 0 .75rem; justify-content: center; font-weight: 800; }
+.nav a.scan-link { background: var(--oranye); color: var(--teks-aksen); margin: .5rem 0 .75rem; justify-content: center; font-weight: 800; }
 .nav .ico { width: 22px; text-align: center; font-size: 1.1rem; }
 .user-box { padding: .9rem 1rem; border-top: 1px solid rgba(255,255,255,.15); font-size: .85rem; }
 .user-box button { margin-top: .5rem; width: 100%; }
@@ -82,7 +88,7 @@ h3 { font-size: 1rem; }
   .bottom-nav a .ico { display: block; font-size: 1.3rem; }
   .bottom-nav a.active { color: var(--biru); }
   .bottom-nav a.scan { transform: translateY(-14px); }
-  .bottom-nav a.scan .ico { width: 58px; height: 58px; margin: 0 auto; border-radius: 50%; background: var(--oranye); color: var(--biru-tua); display: grid; place-content: center; font-size: 1.6rem; box-shadow: 0 4px 12px rgba(240,162,41,.5); border: 4px solid #fff; }
+  .bottom-nav a.scan .ico { width: 58px; height: 58px; margin: 0 auto; border-radius: 50%; background: var(--oranye); color: var(--teks-aksen); display: grid; place-content: center; font-size: 1.6rem; box-shadow: 0 4px 12px rgba(240,162,41,.5); border: 4px solid #fff; }
 }
 
 /* ---------- Komponen ---------- */
@@ -94,7 +100,7 @@ h3 { font-size: 1rem; }
 .btn { font-family: inherit; font-size: .95rem; font-weight: 700; border: 0; border-radius: 10px; padding: .65rem 1.1rem; cursor: pointer; display: inline-flex; align-items: center; gap: .45rem; text-decoration: none; background: var(--biru); color: #fff; line-height: 1.2; min-height: 42px; }
 .btn:hover { filter: brightness(1.08); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
-.btn.oranye { background: var(--oranye); color: var(--biru-tua); }
+.btn.oranye { background: var(--oranye); color: var(--teks-aksen); }
 .btn.hijau { background: var(--hijau); }
 .btn.merah { background: var(--merah); }
 .btn.garis { background: #fff; color: var(--biru); border: 2px solid var(--biru); }
@@ -102,14 +108,14 @@ h3 { font-size: 1rem; }
 .btn.kecil { padding: .35rem .7rem; font-size: .82rem; min-height: 32px; border-radius: 8px; }
 .btn.besar { padding: 1rem 1.4rem; font-size: 1.1rem; min-height: 56px; }
 .btn.penuh { width: 100%; justify-content: center; }
-.fab-scan { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 25; box-shadow: 0 6px 18px rgba(240,162,41,.55); border-radius: 40px; }
+.fab-scan { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 25; box-shadow: 0 6px 18px var(--oranye-bayang); border-radius: 40px; }
 @media (max-width: 860px) { .fab-scan { display: none; } }
 
 label { display: block; font-weight: 700; font-size: .88rem; margin-bottom: .3rem; color: #374151; }
 .field { margin-bottom: .85rem; }
 .req::after { content: ' *'; color: var(--merah); }
 input, select, textarea { font-family: inherit; font-size: max(16px, 1rem); width: 100%; padding: .65rem .75rem; border: 1.5px solid #D1D5DB; border-radius: 10px; background: #fff; color: var(--teks); min-height: 44px; }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--biru); box-shadow: 0 0 0 3px rgba(29,66,137,.15); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--biru); box-shadow: 0 0 0 3px var(--fokus); }
 input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height: 0; padding: 0; flex-shrink: 0; accent-color: var(--biru); vertical-align: middle; }
 .check { margin-bottom: .35rem; }
 .check { display: flex; gap: .5rem; align-items: center; font-weight: 600; }
@@ -120,7 +126,7 @@ input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height:
 table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .tbl th, .tbl td { padding: .6rem .6rem; border-bottom: 1px solid var(--garis); text-align: left; vertical-align: middle; }
 .tbl th { background: var(--biru-muda); color: var(--biru-tua); font-weight: 800; white-space: nowrap; }
-.tbl tbody tr:hover { background: #FAFBFF; }
+.tbl tbody tr:hover { background: var(--latar-2); }
 .tbl tfoot td { font-weight: 800; background: var(--abu-muda); }
 .tbl td.num, .tbl th.num { text-align: right; white-space: nowrap; }
 .tbl tr.klik { cursor: pointer; }
@@ -143,7 +149,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .tabs button { font-family: inherit; background: none; border: 0; padding: .7rem 1rem; font-weight: 800; color: var(--abu); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; font-size: .95rem; }
 .tabs button.active { color: var(--biru); border-bottom-color: var(--oranye); }
 
-.avatar { width: 54px; height: 54px; border-radius: 50%; background: var(--oranye); color: var(--biru-tua); display: grid; place-content: center; font-weight: 800; font-size: 1.3rem; flex-shrink: 0; }
+.avatar { width: 54px; height: 54px; border-radius: 50%; background: var(--oranye); color: var(--teks-aksen); display: grid; place-content: center; font-weight: 800; font-size: 1.3rem; flex-shrink: 0; }
 .siswa-head { display: flex; gap: 1rem; align-items: center; }
 .siswa-head h2 { margin: 0; }
 .kv { display: grid; grid-template-columns: 140px 1fr; gap: .3rem .8rem; font-size: .92rem; }
@@ -233,7 +239,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .doc-sub { text-align: center; font-size: 11pt; margin-bottom: 10px; }
 table.doc { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
 table.doc th, table.doc td { border: 1px solid #000; padding: 4px 5px; }
-table.doc th { background: #E8EEF9; text-align: center; }
+table.doc th { background: var(--biru-muda); text-align: center; }
 table.doc td.num { text-align: right; white-space: nowrap; }
 table.doc td.c { text-align: center; }
 table.doc tfoot td { font-weight: bold; background: #f2f2f2; }
@@ -270,7 +276,7 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .kartu .k-tbl td { border: 1px solid #555; padding: 0 5px; height: 6.3mm; }
 .kartu .k-tbl td.c { text-align: center; }
 .kartu .k-tbl td.num { text-align: right; }
-.kartu .k-tbl tr:nth-child(even) td { background: #F6F8FD; }
+.kartu .k-tbl tr:nth-child(even) td { background: var(--latar); }
 .kartu .lunas-cap { display: inline-block; border: 1.5px solid #1E8E4E; color: #1E8E4E; font-weight: 800; font-size: 7.5pt; padding: 0 4px; border-radius: 3px; transform: rotate(-6deg); }
 .kartu .tidak-wajib { color: #999; }
 .kartu .k-foot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: auto; padding-top: 2mm; font-size: 8.5pt; }
@@ -350,7 +356,7 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 
 /* Kartu tagihan biaya lain */
 .kartu-tagihan { border: 2px solid var(--garis); box-shadow: none; transition: border-color .15s, background .15s; }
-.kartu-tagihan.dipilih { border-color: var(--biru); background: #FAFCFF; }
+.kartu-tagihan.dipilih { border-color: var(--biru); background: var(--latar-2); }
 .kartu-tagihan.lunas { border-color: #9AD7B2; }
 .kartu-tagihan input[data-nominal]:disabled { background: var(--abu-muda); color: var(--abu); }
 
@@ -376,3 +382,19 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .surat.setengah table.doc th, .surat.setengah table.doc td { padding: 1px 5px; }
 .surat.setengah .ttd { margin-top: 3px; font-size: 9pt; }
 .surat.setengah .ttd .nama-ttd { margin-top: 24px; }
+
+/* ---------- Pengaturan: logo & tema ---------- */
+.logo-pratinjau { width: 96px; height: 96px; border-radius: 16px; border: 1px solid var(--garis); background: #fff; object-fit: contain; padding: 6px; }
+.tema-pilihan { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6rem; }
+.tema-pilihan button { display: flex; align-items: center; gap: .5rem; padding: .55rem .6rem; border: 2px solid var(--garis); border-radius: 12px; background: #fff; cursor: pointer; font: inherit; font-size: .85rem; text-align: left; color: var(--teks); }
+.tema-pilihan button.dipilih { border-color: var(--biru); box-shadow: 0 0 0 3px var(--fokus); }
+.tema-pilihan .swatch { display: inline-flex; flex-shrink: 0; border-radius: 8px; overflow: hidden; width: 34px; height: 24px; }
+.tema-pilihan .swatch i { flex: 2; } .tema-pilihan .swatch i + i { flex: 1; }
+.input-warna { display: flex; align-items: center; gap: .5rem; }
+.input-warna input[type=color] { width: 52px; height: 40px; padding: 2px; border-radius: 10px; cursor: pointer; }
+.tema-contoh { display: flex; border-radius: 12px; overflow: hidden; border: 1px solid var(--garis); min-height: 92px; }
+.tema-contoh .tc-side { width: 34%; padding: .6rem; color: #fff; font-size: .8rem; font-weight: 700; }
+.tema-contoh .tc-side span { display: block; margin-top: .5rem; padding: .3rem .4rem; border-radius: 8px; text-align: center; }
+.tema-contoh .tc-main { flex: 1; padding: .6rem; font-size: .8rem; }
+.tema-contoh .tc-main b { display: block; margin-bottom: .4rem; }
+.tema-contoh .tc-btn { display: inline-block; padding: .3rem .7rem; border-radius: 8px; color: #fff; font-weight: 700; margin-right: .3rem; }

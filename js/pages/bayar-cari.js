@@ -1,4 +1,5 @@
 import { daftarSiswa } from '../lib/db.js';
+import { kodeSekolah } from '../lib/state.js';
 import { h, inisial, debounce, hariIni } from '../lib/format.js';
 
 export async function render(el) {
@@ -14,7 +15,7 @@ export async function render(el) {
   </div>
   <form class="card mt row" id="f-kw">
     <label style="margin:0" for="no-kw">Cari kwitansi</label>
-    <input id="no-kw" class="grow" placeholder="mis. KW/BBS/2026/12/0001 atau cukup 0001" style="min-width:200px" />
+    <input id="no-kw" class="grow" placeholder="mis. KW/${kodeSekolah()}/2026/12/0001 atau cukup 0001" style="min-width:200px" />
     <button class="btn garis">Buka</button>
   </form>`;
   const hasil = el.querySelector('#hasil');
@@ -36,7 +37,7 @@ export async function render(el) {
     let no = el.querySelector('#no-kw').value.trim().toUpperCase();
     if (!no) return;
     // nomor pendek (mis. 12) -> nomor lengkap bulan ini
-    if (/^\d{1,4}$/.test(no)) { const t = hariIni(); no = `KW/BBS/${t.slice(0, 4)}/${t.slice(5, 7)}/${no.padStart(4, '0')}`; }
+    if (/^\d{1,4}$/.test(no)) { const t = hariIni(); no = `KW/${kodeSekolah()}/${t.slice(0, 4)}/${t.slice(5, 7)}/${no.padStart(4, '0')}`; }
     location.hash = '#/kwitansi/' + encodeURIComponent(no);
   });
 }

@@ -130,7 +130,7 @@ export async function render(el, _p, query) {
   });
 
   el.querySelector('#b-ekspor').addEventListener('click', () => eksporExcel({
-    p, judul: 'Data Siswa', sub: `Tahun Ajaran ${p.tahun_ajaran_aktif}`, nama: 'Data Siswa PAUD Babussalam',
+    p, judul: 'Data Siswa', sub: `Tahun Ajaran ${p.tahun_ajaran_aktif}`, nama: `Data Siswa ${p.nama_singkat}`,
     header: ['No', 'NIS', 'Nama Anak', 'L/P', 'Tempat, Tgl Lahir', 'Nama Wali', 'Hubungan', 'No HP', 'Alamat', 'Kelompok', 'Tgl Masuk', 'SPP/Bulan', 'Status'],
     rows: siswa.map((s, i) => [i + 1, s.nis, s.nama_anak, s.jenis_kelamin || '', [s.tempat_lahir, s.tanggal_lahir ? tglIndo(s.tanggal_lahir) : ''].filter(Boolean).join(', '),
       s.nama_wali, s.hubungan_wali || '', s.no_hp_wali || '', s.alamat || '', s.kelompok || '', tglIndo(s.tanggal_masuk),
@@ -184,7 +184,7 @@ function bukaImport(p, siswaAda = []) {
     try {
       const XLSX = await libXLSX();
       const ws = XLSX.utils.aoa_to_sheet([KOLOM_IMPORT.map((k) => k[1]),
-        ['Contoh Nama Anak', 'Contoh', 'L', 'Mangsit', '2021-05-10', 'Contoh Nama Wali', 'Ayah', '081234567890', 'Dusun Mangsit', p.daftar_kelompok[0] || 'Kelompok A', hariIni(), '']]);
+        ['Contoh Nama Anak', 'Contoh', 'L', 'Nama Kota', '2021-05-10', 'Contoh Nama Wali', 'Ayah', '081234567890', 'Alamat lengkap', p.daftar_kelompok[0] || 'Kelompok A', hariIni(), '']]);
       ws['!cols'] = KOLOM_IMPORT.map(() => ({ wch: 22 }));
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Siswa');
       XLSX.writeFile(wb, 'Template Import Siswa.xlsx');

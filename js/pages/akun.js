@@ -29,7 +29,7 @@ function waktuWITA(ts) {
 /** Kartu info akun untuk diberikan ke pemilik akun */
 function tampilKredensial(judul, nama, email, sandi) {
   const url = location.origin + location.pathname;
-  const pesan = `Assalamu'alaikum ${nama},\n\nBerikut akun Anda untuk aplikasi SPP PAUD Babussalam:\nAlamat: ${url}\nEmail: ${email}\nKata sandi: ${sandi}\n\nSilakan login lalu ganti kata sandi di menu Pengaturan → Ganti Kata Sandi.`;
+  const pesan = `Assalamu'alaikum ${nama},\n\nBerikut akun Anda untuk aplikasi SPP ${state.pengaturan?.nama_singkat || ''}:\nAlamat: ${url}\nEmail: ${email}\nKata sandi: ${sandi}\n\nSilakan login lalu ganti kata sandi di menu Pengaturan → Ganti Kata Sandi.`;
   const m = modal(`
     <h2>${h(judul)}</h2>
     <div class="alert biru">Berikan info ini kepada <b>${h(nama)}</b>. Kata sandi <b>tidak akan ditampilkan lagi</b>.</div>

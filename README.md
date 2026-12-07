@@ -1,6 +1,10 @@
-# Sistem Pencatatan SPP — PAUD Babussalam Dusun Mangsit
+# Aplikasi Pencatatan SPP Sekolah (PAUD / TK / SD)
 
-Aplikasi web untuk mencatat pembayaran **SPP bulanan (Rp 40.000)**, **uang masuk**, dan **seragam**. Aplikasi ini bisa mencetak **kartu SPP per semester ber-QR code** dan membuat **laporan berkop resmi** PAUD Babussalam.
+Aplikasi web untuk mencatat pembayaran **SPP bulanan** dan **biaya lain** (uang masuk, seragam, dana pembangunan, ATK, daftar ulang, dll.). Aplikasi ini bisa mencetak **kartu SPP per semester ber-QR code**, **kwitansi**, **surat tagihan**, dan **laporan berkop resmi** sekolah.
+
+Satu aplikasi bisa dipakai banyak sekolah: **setiap sekolah memasang salinannya sendiri** (GitHub + Supabase milik sekolah, gratis), sehingga data tiap sekolah terpisah dan dimiliki sekolah itu sendiri. Nama, alamat, logo, kode sekolah, dan **warna tema** diatur dari menu Pengaturan tanpa mengubah kode.
+
+> 📘 **Sekolah baru?** Ikuti **[PANDUAN-PEMASANGAN.md](PANDUAN-PEMASANGAN.md)**: langkah demi langkah untuk orang awam, sekitar 30 menit.
 
 - **Hosting gratis:** GitHub Pages
 - **Database & login:** Supabase (gratis)
@@ -17,7 +21,8 @@ Aplikasi web untuk mencatat pembayaran **SPP bulanan (Rp 40.000)**, **uang masuk
 | SPP bulanan | Grid 12 bulan (Semester 1: Juli–Desember, Semester 2: Januari–Juni); bisa bayar beberapa bulan sekaligus. Tiap bulan hanya bisa lunas sekali |
 | Keringanan | Nominal SPP khusus atau **bebas SPP**, wajib dengan keterangan |
 | **Jenis biaya bebas** | Uang masuk, seragam, dana pembangunan, ATK, daftar ulang, atau biaya lain buatan admin. Atur nominal dan kapan ditagihkan: saat siswa baru mendaftar, otomatis saat **daftar ulang** (naik ke kelompok tertentu), atau manual (tombol *Tagihkan* ke semua/satu kelompok). **Boleh dicicil** |
-| Kwitansi | Nomor otomatis `KW/BBS/2026/12/0001`, terbilang, cetak A5 atau **printer thermal 58 mm**, **kirim bukti ke WhatsApp wali** |
+| **Identitas & tema** | Nama, alamat (kop), **logo**, **kode sekolah** (untuk NIS & kwitansi), dan **warna tema aplikasi** (9 pilihan siap pakai atau warna sendiri) diatur di Pengaturan |
+| Kwitansi | Nomor otomatis `KW/<kode>/2026/12/0001`, terbilang, cetak A5 atau **printer thermal 58 mm**, **kirim bukti ke WhatsApp wali** |
 | **Kartu SPP + QR** | Per anak per semester, berisi nama anak & wali. Cetak 2 kartu per A4 atau 1 per A5; versi kosong (diisi tangan) atau terisi (cap LUNAS) |
 | **Scan QR** | Kamera HP memindai kartu, lalu halaman pembayaran anak langsung terbuka. Tersedia juga input NIS manual |
 | Laporan berkop | Pemasukan (rentang tanggal), Rekap SPP per semester, Tunggakan (+ pengingat WA), Uang Masuk & Seragam, Laporan Tahunan. Bisa **Cetak / PDF / Excel** |
@@ -28,51 +33,9 @@ Aplikasi web untuk mencatat pembayaran **SPP bulanan (Rp 40.000)**, **uang masuk
 
 ---
 
-## 🚀 Cara Pemasangan (sekali saja, ±20 menit)
+## 🚀 Cara Pemasangan
 
-### Langkah 1 — Buat database di Supabase
-1. Daftar/masuk di <https://supabase.com>, lalu klik **New project**.
-   Isi nama (misal `spp-babussalam`), buat password database, pilih region **Southeast Asia (Singapore)**.
-2. Setelah project siap, buka menu **SQL Editor → New query**.
-3. Buka file [`supabase/schema.sql`](supabase/schema.sql), salin **seluruh isinya**, tempel, lalu klik **Run**. Harus muncul *Success*.
-4. *(Opsional, untuk uji coba)* Jalankan juga [`supabase/seed.sql`](supabase/seed.sql) untuk 5 siswa contoh.
-
-### Langkah 2 — Atur login
-1. Buka **Authentication → Sign In / Providers**, lalu **matikan** *Allow new users to sign up* (agar orang lain tidak bisa mendaftar sendiri).
-2. Buka **Authentication → Users → Add user → Create new user**. Isi email & password, lalu **centang "Auto Confirm User"**.
-3. **Akun pertama otomatis menjadi Admin.** Ini satu-satunya akun yang perlu dibuat di Supabase. Akun guru/petugas berikutnya dibuat admin **langsung dari aplikasi** (Pengaturan → Pengguna Aplikasi → Tambah Akun).
-
-### Langkah 3 — Ambil kunci Supabase
-Buka **Project Settings → API** (atau **Data API**), lalu catat:
-- **Project URL**, contoh: `https://abcdxyz.supabase.co`
-- **anon / public key** (bukan `service_role`!)
-
-> Anon key memang aman dipasang di situs publik. Keamanan data dijaga oleh *Row Level Security* yang sudah diatur di `schema.sql`.
-
-### Langkah 4 — Unggah ke GitHub
-1. Buat repository baru di GitHub, misal `spp-paud-babussalam`.
-2. Unggah semua file proyek ini (lewat tombol **Add file → Upload files**, atau `git push`).
-
-### Langkah 5 — Isi Secrets
-Di repository: **Settings → Secrets and variables → Actions → New repository secret**, lalu buat dua secret:
-
-| Name | Value |
-|---|---|
-| `SUPABASE_URL` | Project URL dari Langkah 3 |
-| `SUPABASE_ANON_KEY` | anon key dari Langkah 3 |
-
-### Langkah 6 — Aktifkan GitHub Pages
-1. **Settings → Pages → Build and deployment → Source:** pilih **GitHub Actions**.
-2. Buka tab **Actions**, pilih *Deploy ke GitHub Pages*, lalu **Run workflow** (atau cukup push perubahan apa saja).
-3. Setelah selesai (centang hijau), aplikasi bisa dibuka di `https://<username>.github.io/spp-paud-babussalam/`.
-
-### Langkah 7 — Pengaturan awal di aplikasi
-Login sebagai admin, lalu buka **Pengaturan**:
-- Isi **nama Kepala PAUD** dan **Bendahara** (muncul di kartu, kwitansi, dan laporan).
-- Isi **nominal Uang Masuk** dan **Seragam**.
-- Periksa **Tahun Ajaran Aktif** dan **Daftar Kelompok** (misal `Kelompok A, Kelompok B`).
-
-Selesai! 🎉
+Lihat **[PANDUAN-PEMASANGAN.md](PANDUAN-PEMASANGAN.md)** (ringkasnya: buat proyek Supabase → jalankan `supabase/schema.sql` → buat akun admin → unggah file ke repository GitHub → isi 2 Secrets → aktifkan GitHub Pages → lengkapi identitas sekolah di Pengaturan).
 
 ---
 
@@ -147,8 +110,12 @@ Buka Data Siswa, centang siswa yang ingin diubah (atau centang kotak di judul ta
 **Salah input pembayaran?**
 Admin membuka kwitansi atau Detail Siswa → **Batal**, lalu mengisi alasannya. Pembatalan tercatat di Log Aktivitas.
 
-**Mengganti logo?**
-Ganti file `assets/logo.png` (PNG persegi, latar putih), lalu push ke GitHub.
+**Mengganti logo, nama sekolah, atau warna tema?**
+Login sebagai admin → Pengaturan:
+- **Data Lembaga (Kop Surat)**: nama, alamat, telepon, email, kode sekolah, kepala sekolah & bendahara.
+- **Logo Sekolah & Warna Tema**: pilih gambar logo (otomatis diperkecil), pilih tema siap pakai atau warna sendiri. Seluruh aplikasi langsung berubah sebagai pratinjau; tekan **Simpan Logo & Tema** agar tersimpan untuk semua pengguna. Warna juga dipakai di kartu SPP dan kop laporan.
+
+File `assets/logo.png` hanya logo cadangan bila belum ada logo yang diunggah. Ikon aplikasi di layar utama HP diambil dari `assets/icon-192.png` dan `icon-512.png`; ganti file itu jika ingin ikon HP memakai logo sekolah.
 
 **SPP naik tahun depan?**
 Ubah nominal SPP di Pengaturan. Pembayaran lama tidak berubah.
@@ -163,7 +130,8 @@ Salin `config.example.js` menjadi `config.js` dan isi kuncinya. Jalankan `python
 ```
 ├── index.html              Halaman utama
 ├── config.example.js       Contoh konfigurasi (config.js dibuat otomatis saat deploy)
-├── assets/                 Logo, favicon, CSS (warna dari logo PAUD)
+├── PANDUAN-PEMASANGAN.md   Panduan pemasangan untuk sekolah baru
+├── assets/                 Logo cadangan, ikon, CSS (warna tema diatur di Pengaturan)
 ├── js/
 │   ├── app.js              Login, tata letak, navigasi
 │   ├── lib/                Koneksi database, format Rupiah/tanggal, semester, cetak/PDF/Excel, template kartu & kwitansi

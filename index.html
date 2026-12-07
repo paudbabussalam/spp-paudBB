@@ -4,17 +4,36 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#1D4289" />
-  <title>SPP PAUD Babussalam</title>
+  <title>Aplikasi SPP</title>
   <link rel="icon" type="image/png" href="assets/favicon.png" />
   <link rel="manifest" href="assets/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="SPP Babussalam" />
+  <meta name="apple-mobile-web-app-title" content="SPP" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/css/style.css" />
+  <script>
+    // Pakai warna, nama & logo sekolah yang tersimpan di perangkat agar tidak berkedip saat memuat
+    (function () {
+      try {
+        var c = JSON.parse(localStorage.getItem('spp-identitas') || 'null');
+        if (!c) return;
+        var v = c.vars || {};
+        for (var k in v) document.documentElement.style.setProperty(k, v[k]);
+        if (v['--biru']) document.querySelector('meta[name=theme-color]').setAttribute('content', v['--biru']);
+        if (c.nama_singkat && c.nama_singkat !== 'NAMA SEKOLAH') document.title = 'SPP ' + c.nama_singkat;
+        if (c.logo) {
+          document.querySelector('link[rel=icon]').href = c.logo;
+          document.addEventListener('DOMContentLoaded', function () {
+            var img = document.querySelector('img[data-logo]'); if (img) img.src = c.logo;
+          });
+        }
+      } catch (e) { /* abaikan */ }
+    })();
+  </script>
   <script>
     // iPhone/iPad: cegah Safari memperbesar layar otomatis saat mengetik di kolom isian
     // (pengguna tetap bisa zoom manual dengan dua jari)
@@ -26,7 +45,7 @@
 <body>
   <div id="app">
     <div class="boot">
-      <img src="assets/logo.png" alt="Logo PAUD Babussalam" />
+      <img src="assets/logo.png" alt="Logo" data-logo />
       <p>Memuat aplikasi…</p>
     </div>
   </div>

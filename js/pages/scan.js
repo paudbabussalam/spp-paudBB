@@ -1,5 +1,6 @@
 import { cariSiswaToken, cariSiswaNIS } from '../lib/db.js';
 import { libScanner } from '../lib/libs.js';
+import { kodeSekolah } from '../lib/state.js';
 import { h } from '../lib/format.js';
 import { gagal, bunyiBip, toast } from '../lib/ui.js';
 
@@ -52,7 +53,7 @@ export async function render(el) {
     <h2>Tidak bisa scan?</h2>
     <p class="small muted">Ketik NIS yang tertera di kartu, lalu tekan Cari.</p>
     <form id="f-nis" class="row">
-      <input name="nis" class="grow" placeholder="mis. BBS-2026-001" required autocapitalize="characters" style="min-width:180px" />
+      <input name="nis" class="grow" placeholder="mis. ${kodeSekolah()}-2026-001" required autocapitalize="characters" style="min-width:180px" />
       <button class="btn">Cari</button>
     </form>
     <p class="small mt"><a href="#/bayar">atau cari berdasarkan nama →</a></p>

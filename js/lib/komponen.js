@@ -25,7 +25,7 @@ export const LEGENDA = `
   <div class="legenda">
     <span><i style="background:#E3F5EA"></i>Lunas</span>
     <span><i style="background:#FDE7E7"></i>Menunggak</span>
-    <span><i style="background:#FDF1DC"></i>Bulan ini</span>
+    <span><i style="background:var(--oranye-muda)"></i>Bulan ini</span>
     <span><i style="background:#fff"></i>Belum jatuh tempo</span>
     <span><i style="background:#F3F4F6"></i>Tidak wajib</span>
   </div>`;

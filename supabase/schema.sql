@@ -1,5 +1,5 @@
 -- =====================================================================
---  SISTEM PENCATATAN SPP - PAUD BABUSSALAM DUSUN MANGSIT
+--  SISTEM PENCATATAN SPP SEKOLAH (PAUD / TK / SD)
 --  Jalankan SELURUH file ini SATU KALI di Supabase -> SQL Editor -> Run
 --  Aman dijalankan ulang (idempotent) untuk fungsi, policy, dan view.
 -- =====================================================================
@@ -23,13 +23,14 @@ alter table public.profil add column if not exists aktif boolean not null defaul
 
 create table if not exists public.pengaturan (
   id                  int primary key default 1 check (id = 1),
-  nama_lembaga        text not null default 'PENDIDIKAN ANAK USIA DINI ( PAUD ) PAUD BABUSSALAM',
-  nama_singkat        text not null default 'PAUD BABUSSALAM',
-  alamat_1            text not null default 'Desa Senggigi Kecamatan Batulayar Kabupaten Lombok Barat',
-  alamat_2            text not null default 'Jl. Raya Senggigi Dusun Mangsit Rt: 02 Kode Pos:83355 Hp: 087805777230',
-  telepon             text not null default '087805777230',
-  email               text not null default 'paudbabussalam2@gmail.com',
-  tempat_ttd          text not null default 'Mangsit',
+  nama_lembaga        text not null default 'NAMA LEMBAGA / SEKOLAH',
+  nama_singkat        text not null default 'NAMA SEKOLAH',
+  alamat_1            text not null default 'Desa ... Kecamatan ... Kabupaten ...',
+  alamat_2            text not null default 'Jl. ... Kode Pos ... Hp ...',
+  telepon             text not null default '',
+  email               text not null default '',
+  tempat_ttd          text not null default '',
+  kode_sekolah        text not null default 'SKL',
   kepala_sekolah      text not null default '',
   bendahara           text not null default '',
   nominal_spp         int  not null default 40000 check (nominal_spp >= 0),
@@ -42,6 +43,23 @@ create table if not exists public.pengaturan (
 insert into public.pengaturan (id) values (1) on conflict (id) do nothing;
 -- Templat pesan pengingat tunggakan WhatsApp (kosong = pesan bawaan aplikasi)
 alter table public.pengaturan add column if not exists template_pengingat text;
+-- Kode singkat sekolah untuk NIS (SKL-2026-001) & nomor kwitansi (KW/SKL/2026/12/0001).
+-- Database lama (sebelum kolom ini ada) memakai kode 'BBS' agar nomor yang sudah berjalan tidak berubah.
+alter table public.pengaturan add column if not exists kode_sekolah text not null default 'BBS';
+alter table public.pengaturan alter column kode_sekolah set default 'SKL';
+-- Logo sekolah (gambar kecil dalam bentuk data URL) & warna tema aplikasi
+alter table public.pengaturan add column if not exists logo text;
+alter table public.pengaturan add column if not exists warna_tema text not null default '#1D4289';
+alter table public.pengaturan add column if not exists warna_aksen text not null default '#F0A229';
+do $$ begin
+  alter table public.pengaturan add constraint pengaturan_kode_sekolah_cek check (kode_sekolah ~ '^[A-Z0-9]{2,8}$');
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.pengaturan add constraint pengaturan_logo_cek check (logo is null or (logo like 'data:image/%' and length(logo) <= 400000));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.pengaturan add constraint pengaturan_warna_cek check (warna_tema ~ '^#[0-9A-Fa-f]{6}$' and warna_aksen ~ '^#[0-9A-Fa-f]{6}$');
+exception when duplicate_object then null; end $$;
 
 create table if not exists public.siswa (
   id                     uuid primary key default gen_random_uuid(),
@@ -156,7 +174,7 @@ end $$;
 create or replace function public.buat_no_kwitansi(p_tanggal date) returns text
 language plpgsql security definer set search_path = public as $$
 begin
-  return 'KW/BBS/' || to_char(p_tanggal, 'YYYY/MM') || '/' ||
+  return 'KW/' || coalesce((select kode_sekolah from public.pengaturan where id = 1), 'SKL') || '/' || to_char(p_tanggal, 'YYYY/MM') || '/' ||
          lpad(public.next_nomor('KW-' || to_char(p_tanggal, 'YYYY-MM'))::text, 4, '0');
 end $$;
 
@@ -275,15 +293,15 @@ update public.profil set peran = 'admin'
 where id = (select id from public.profil order by created_at, id limit 1)
   and not exists (select 1 from public.profil where peran = 'admin');
 
--- NIS otomatis: BBS-2026-001
+-- NIS otomatis: <kode sekolah>-2026-001
 create or replace function public.set_nis() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare th text;
+declare th text; kd text := coalesce((select kode_sekolah from public.pengaturan where id = 1), 'SKL');
 begin
   if new.nis is null or trim(new.nis) = '' then
     th := to_char(coalesce(new.tanggal_masuk, public.hari_ini()), 'YYYY');
     loop
-      new.nis := 'BBS-' || th || '-' || lpad(public.next_nomor('NIS-' || th)::text, 3, '0');
+      new.nis := kd || '-' || th || '-' || lpad(public.next_nomor('NIS-' || th)::text, 3, '0');
       exit when not exists (select 1 from public.siswa where nis = new.nis);
     end loop;
   else
@@ -749,6 +767,14 @@ create table if not exists public.detak (
   jumlah bigint not null default 0
 );
 
+-- Identitas sekolah untuk halaman login (sebelum login): hanya nama, logo & warna, tanpa data siswa
+create or replace function public.identitas_publik() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('nama_singkat', nama_singkat, 'nama_lembaga', nama_lembaga, 'alamat_1', alamat_1,
+                           'logo', logo, 'warna_tema', warna_tema, 'warna_aksen', warna_aksen)
+  from public.pengaturan where id = 1;
+$$;
+
 create or replace function public.ping()
 returns jsonb
 language plpgsql volatile security definer set search_path = public as $$
@@ -905,6 +931,7 @@ revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date
 grant execute on function public.nominal_spp_bulan(public.siswa, int, int) to authenticated;
 -- ping boleh dipanggil tanpa login (oleh jadwal GitHub Actions memakai anon/publishable key)
 grant execute on function public.ping() to anon, authenticated;
+grant execute on function public.identitas_publik() to anon, authenticated;
 
 -- Minta Supabase (PostgREST) langsung mengenali fungsi baru
 notify pgrst, 'reload schema';
