@@ -1,4 +1,5 @@
-import { daftarSiswa } from '../lib/db.js';
+import { daftarSiswa, cariKwitansiPendek } from '../lib/db.js';
+import { gagal, modal } from '../lib/ui.js';
 import { kodeSekolah } from '../lib/state.js';
 import { h, inisial, debounce, hariIni } from '../lib/format.js';
 
@@ -32,12 +33,22 @@ export async function render(el) {
   };
   tampil();
   el.querySelector('#cari').addEventListener('input', debounce(tampil, 120));
-  el.querySelector('#f-kw').addEventListener('submit', (e) => {
+  el.querySelector('#f-kw').addEventListener('submit', async (e) => {
     e.preventDefault();
-    let no = el.querySelector('#no-kw').value.trim().toUpperCase();
+    const no = el.querySelector('#no-kw').value.trim().toUpperCase();
     if (!no) return;
-    // nomor pendek (mis. 12) -> nomor lengkap bulan ini
-    if (/^\d{1,4}$/.test(no)) { const t = hariIni(); no = `KW/${kodeSekolah()}/${t.slice(0, 4)}/${t.slice(5, 7)}/${no.padStart(4, '0')}`; }
-    location.hash = '#/kwitansi/' + encodeURIComponent(no);
+    const buka = (n) => { location.hash = '#/kwitansi/' + encodeURIComponent(n); };
+    if (!/^\d{1,4}$/.test(no)) { buka(no); return; }
+    // nomor pendek (mis. 12) -> cari nomor lengkap bulan ini (bisa lebih dari satu jika ada beberapa lembaga)
+    const t = hariIni();
+    try {
+      const hasilKw = await cariKwitansiPendek(t.slice(0, 4), Number(t.slice(5, 7)), Number(no));
+      if (!hasilKw.length) { gagal(`Kwitansi nomor ${no} bulan ini tidak ditemukan.`); return; }
+      if (hasilKw.length === 1) { buka(hasilKw[0]); return; }
+      const m = modal(`<h2>Pilih Kwitansi</h2><p class="small muted">Ada beberapa kwitansi bernomor ${h(no)} bulan ini:</p>
+        <div class="row">${hasilKw.map((k) => `<button class="btn garis" data-kw="${h(k)}">${h(k)}</button>`).join('')}</div>
+        <div class="aksi"><button class="btn polos" data-tutup>Batal</button></div>`);
+      m.el.querySelectorAll('[data-kw]').forEach((b) => b.addEventListener('click', () => { m.tutup(); buka(b.dataset.kw); }));
+    } catch (err) { gagal(err); }
   });
 }

@@ -4,6 +4,16 @@ import { state, isAdmin } from '../lib/state.js';
 import { muatJenisBiaya } from '../app.js';
 import { h, rupiah } from '../lib/format.js';
 import { modal, gagal, sukses, konfirmasi, denganLoading } from '../lib/ui.js';
+import { multiLembaga, nominalBiaya, lembagaSiswa, namaLembaga } from '../lib/lembaga.js';
+
+/** Teks nominal per lembaga, mis. 'KB Rp 100.000 · TK Rp 150.000' */
+function nominalPerLembaga(j) {
+  if (!multiLembaga()) return rupiah(j.nominal);
+  const map = j.nominal_lembaga || {};
+  const beda = state.lembaga.filter((l) => map[l.kode] !== undefined && map[l.kode] !== null && map[l.kode] !== '');
+  if (!beda.length) return rupiah(j.nominal);
+  return `${rupiah(j.nominal)}<div class="small muted">${beda.map((l) => `${h(l.nama_singkat)}: ${Number(map[l.kode]) ? rupiah(map[l.kode]) : 'tidak berlaku'}`).join('<br/>')}</div>`;
+}
 
 const LABEL_BERLAKU = {
   baru: 'Siswa baru (saat didaftarkan)',
@@ -32,6 +42,9 @@ function formHTML(j, kelompok) {
     <div class="field"><label class="req">Nama biaya</label><input name="nama" required value="${h(j?.nama || '')}" placeholder="mis. Uang ATK" /></div>
     <div class="field"><label class="req">Nominal (Rp)</label><input name="nominal" type="number" min="0" step="1" inputmode="numeric" required value="${j ? j.nominal : ''}" />
       ${j ? '<div class="hint">Perubahan nominal berlaku untuk tagihan berikutnya. Tagihan yang sudah dibuat tidak berubah (bisa diubah per siswa).</div>' : ''}</div>
+    ${multiLembaga() ? `<div class="field"><label>Nominal khusus per lembaga</label>
+      <div class="form-grid">${state.lembaga.map((l) => { const v = (j?.nominal_lembaga || {})[l.kode]; return `<div class="field" style="margin:0"><label class="small">${h(l.nama_singkat)}</label><input type="number" min="0" step="1" inputmode="numeric" data-nl="${h(l.kode)}" value="${v ?? ''}" placeholder="kosong = sama" /></div>`; }).join('')}</div>
+      <div class="hint">Kosongkan bila sama dengan nominal di atas. Isi <b>0</b> jika biaya ini <b>tidak berlaku</b> untuk lembaga tersebut.</div></div>` : ''}
     <div class="field"><label>Ditagihkan kapan?</label><select name="berlaku">
       ${Object.entries(LABEL_BERLAKU).map(([k, l]) => `<option value="${k}" ${(j?.berlaku || 'baru') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div class="hint" data-hint></div></div>
@@ -66,6 +79,18 @@ function bukaForm(j, selesai) {
     if (!(nominal >= 0)) return gagal('Nominal tidak valid.');
     if (state.jenisBiaya.some((x) => x.nama.trim().toLowerCase() === nama.toLowerCase() && x.kode !== j?.kode)) return gagal(`Biaya "${nama}" sudah ada.`);
     const data = { nama, nominal, berlaku: f.berlaku.value, kelompok_tujuan: f.berlaku.value === 'daftar_ulang' ? f.kelompok_tujuan.value : null };
+    if (multiLembaga()) {
+      const nl = {};
+      for (const inp of f.querySelectorAll('[data-nl]')) {
+        if (inp.value.trim() === '') continue;
+        const v = parseInt(inp.value, 10);
+        if (!(v >= 0)) return gagal('Nominal per lembaga tidak valid.');
+        nl[inp.dataset.nl] = v;
+      }
+      // pertahankan isian lembaga yang sudah dihapus agar tidak hilang diam-diam
+      Object.entries(j?.nominal_lembaga || {}).forEach(([k, v]) => { if (!state.lembaga.some((l) => l.kode === k)) nl[k] = v; });
+      data.nominal_lembaga = nl;
+    }
     denganLoading(f.querySelector('button:not([type=button])'), async () => {
       try {
         if (j) await ubahJenisBiaya(j.kode, data);
@@ -83,16 +108,21 @@ async function bukaTagihkan(j, selesai) {
   let siswa;
   try { siswa = (await daftarSiswa()).filter((s) => s.status === 'aktif'); }
   catch (e) { gagal(e); return; }
-  const hitung = (kel) => siswa.filter((s) => !kel || s.kelompok === kel).length;
+  const berlaku = (s) => nominalBiaya(j, s) > 0;
+  const hitung = (kel) => siswa.filter((s) => (!kel || s.kelompok === kel) && berlaku(s)).length;
+  const hitungL = (kode) => siswa.filter((s) => lembagaSiswa(s) === kode && berlaku(s)).length;
   const pilihanAwal = j.berlaku === 'daftar_ulang' ? (j.kelompok_tujuan || '') : '';
   const m = modal(`
     <h2>Tagihkan ${h(j.nama)}</h2>
-    <p>Buat tagihan <b>${h(j.nama)} ${rupiah(j.nominal)}</b> untuk:</p>
+    <p>Buat tagihan <b>${h(j.nama)}</b> (${nominalPerLembaga(j)}) untuk:</p>
     <form>
       <div class="field"><select name="kel">
         <option value="">Semua siswa aktif (${hitung('')} anak)</option>
+        ${multiLembaga() ? `<optgroup label="Per lembaga">${state.lembaga.map((l) => `<option value="L:${h(l.kode)}">${h(l.nama_singkat)} (${hitungL(l.kode)} anak)</option>`).join('')}</optgroup><optgroup label="Per kelompok">` : ''}
         ${p.daftar_kelompok.map((k) => `<option value="${h(k)}" ${k === pilihanAwal ? 'selected' : ''}>${h(k)} (${hitung(k)} anak)</option>`).join('')}
+        ${multiLembaga() ? '</optgroup>' : ''}
       </select></div>
+      ${multiLembaga() ? '<div class="hint mb">Nominal mengikuti lembaga masing-masing siswa. Lembaga yang nominalnya 0 dilewati.</div>' : ''}
       <div class="alert biru small">Siswa yang sudah punya tagihan ${h(j.nama)} otomatis dilewati, jadi aman jika tombol ini ditekan dua kali.</div>
       <div class="aksi"><button type="button" class="btn polos" data-tutup>Batal</button><button class="btn">Tagihkan</button></div>
     </form>`);
@@ -101,7 +131,8 @@ async function bukaTagihkan(j, selesai) {
     e.preventDefault();
     denganLoading(f.querySelector('button:not([type=button])'), async () => {
       try {
-        const n = await terapkanBiaya(j.kode, f.kel.value || null);
+        const v = f.kel.value;
+        const n = v.startsWith('L:') ? await terapkanBiaya(j.kode, null, null, v.slice(2)) : await terapkanBiaya(j.kode, v || null);
         sukses(n ? `${j.nama} ditagihkan ke ${n} siswa.` : `Tidak ada tagihan baru — semua siswa yang dipilih sudah punya tagihan ${j.nama}.`);
         m.tutup();
         selesai();
@@ -121,7 +152,7 @@ export async function pasangJenisBiaya(box) {
       <thead><tr><th>Nama</th><th class="num">Nominal</th><th>Ditagihkan</th><th>Status</th>${admin ? '<th>Aksi</th>' : ''}</tr></thead>
       <tbody>${daftar.map((j) => `<tr data-kode="${h(j.kode)}" class="${j.aktif ? '' : 'muted'}">
         <td><b>${h(j.nama)}</b></td>
-        <td class="num">${rupiah(j.nominal)}</td>
+        <td class="num">${nominalPerLembaga(j)}</td>
         <td class="small">${keteranganBerlaku(j)}</td>
         <td>${j.aktif ? '<span class="badge hijau">Aktif</span>' : '<span class="badge abu">Nonaktif</span>'}</td>
         ${admin ? `<td class="nowrap">
@@ -130,7 +161,7 @@ export async function pasangJenisBiaya(box) {
           <button class="btn kecil polos" data-jb="${j.aktif ? 'nonaktif' : 'aktif'}">${j.aktif ? '⏸ Nonaktifkan' : '▶ Aktifkan'}</button>
           <button class="btn kecil merah" data-jb="hapus" title="Hapus">🗑</button></td>` : ''}
       </tr>`).join('')}</tbody>
-      <tfoot><tr><td>Total biaya siswa baru</td><td class="num">${rupiah(daftar.filter((j) => j.aktif && j.berlaku === 'baru').reduce((a, j) => a + j.nominal, 0))}</td><td colspan="${admin ? 3 : 2}"></td></tr></tfoot>
+      <tfoot>${(multiLembaga() ? state.lembaga.map((l) => [`Total biaya siswa baru ${l.nama_singkat}`, l.kelompok[0] || null]) : [['Total biaya siswa baru', null]]).map(([lbl, kel]) => `<tr><td>${h(lbl)}</td><td class="num">${rupiah(daftar.filter((j) => j.aktif && j.berlaku === 'baru').reduce((a, j) => a + (kel ? nominalBiaya(j, kel) : j.nominal), 0))}</td><td colspan="${admin ? 3 : 2}"></td></tr>`).join('')}</tfoot>
     </table></div>` : '<div class="empty">Belum ada jenis biaya.</div>'}`;
 
   const muatUlang = async () => { await muatJenisBiaya(); pasangJenisBiaya(box); };

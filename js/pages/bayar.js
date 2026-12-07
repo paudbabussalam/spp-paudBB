@@ -3,6 +3,7 @@ import { state, isAdmin } from '../lib/state.js';
 import { h, rupiah, hariIni, NAMA_BULAN } from '../lib/format.js';
 import { petaBayar, taSebelum, totalSPP, nominalSPPSemester, labelSemester } from '../lib/semester.js';
 import { kepalaSiswaHTML, gridBulanHTML, LEGENDA, ringkasTagihan, badgeStatusTagihan } from '../lib/komponen.js';
+import { nominalBiaya } from '../lib/lembaga.js';
 import { konfirmasi, gagal, sukses, denganLoading, tanya, modal } from '../lib/ui.js';
 
 export async function render(el, [id], query) {
@@ -106,7 +107,7 @@ export async function render(el, [id], query) {
     const rows = ringkasTagihan(tagihan, lain);
     const taAktif = p.tahun_ajaran_aktif;
     const sudahAda = new Set(tagihan.filter((t) => t.tahun_ajaran === taAktif).map((t) => t.jenis));
-    const bisaDitambah = state.jenisBiaya.filter((j) => j.aktif && j.nominal > 0 && !sudahAda.has(j.kode));
+    const bisaDitambah = state.jenisBiaya.filter((j) => j.aktif && nominalBiaya(j, s) > 0 && !sudahAda.has(j.kode));
     const belumLunas = rows.filter((r) => r.sisa > 0);
 
     const kartu = (t) => `
@@ -220,7 +221,7 @@ export async function render(el, [id], query) {
         <h2>Tambah Tagihan</h2>
         <p class="small muted">Untuk <b>${h(s.nama_anak)}</b>, Tahun Ajaran ${h(taAktif)}. Pilih biaya yang akan ditagihkan:</p>
         <form>
-          ${bisaDitambah.map((j) => `<label class="check"><input type="checkbox" name="jb" value="${h(j.kode)}" /> <span>${h(j.nama)} — <b>${rupiah(j.nominal)}</b></span></label>`).join('')}
+          ${bisaDitambah.map((j) => `<label class="check"><input type="checkbox" name="jb" value="${h(j.kode)}" /> <span>${h(j.nama)} — <b>${rupiah(nominalBiaya(j, s))}</b></span></label>`).join('')}
           <div class="aksi"><button type="button" class="btn polos" data-tutup>Batal</button><button class="btn">Tagihkan</button></div>
         </form>`);
       const f = m.el.querySelector('form');

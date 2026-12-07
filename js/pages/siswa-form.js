@@ -2,6 +2,7 @@ import { getSiswa, tambahSiswa, ubahSiswa, hapusSiswa, buatTagihan, daftarSiswa 
 import { state, isAdmin } from '../lib/state.js';
 import { h, rupiah, hariIni } from '../lib/format.js';
 import { nominalSPP } from '../lib/semester.js';
+import { nominalBiaya, multiLembaga, lembagaDari, namaLembaga, kelompokLembaga } from '../lib/lembaga.js';
 import { dataForm, gagal, sukses, konfirmasi, denganLoading } from '../lib/ui.js';
 
 export async function render(el, params) {
@@ -11,8 +12,13 @@ export async function render(el, params) {
   if (id && !s) { el.innerHTML = '<div class="card empty">Data siswa tidak ditemukan.</div>'; return; }
   const v = (k) => h(s?.[k] ?? '');
   const mode = !s || s.nominal_spp_khusus === null ? 'normal' : s.nominal_spp_khusus === 0 ? 'bebas' : 'khusus';
-  const kelompok = [...new Set([...p.daftar_kelompok, s?.kelompok].filter(Boolean))];
-  const biayaBaru = state.jenisBiaya.filter((j) => j.aktif && j.berlaku === 'baru' && j.nominal > 0);
+  // petugas yang dibatasi ke satu lembaga hanya bisa memilih kelompok lembaganya
+  const batas = state.profil?.peran === 'petugas' ? state.profil?.lembaga : null;
+  const kelompok = [...new Set([...(batas ? kelompokLembaga(batas) : p.daftar_kelompok), s?.kelompok].filter(Boolean))];
+  const semuaBiayaBaru = state.jenisBiaya.filter((j) => j.aktif && j.berlaku === 'baru');
+  // nominal biaya masuk mengikuti lembaga dari kelompok yang dipilih
+  const biayaUntuk = (kel) => semuaBiayaBaru.map((j) => ({ ...j, nominal: nominalBiaya(j, kel || null) })).filter((j) => j.nominal > 0);
+  let biayaBaru = biayaUntuk(s?.kelompok);
 
   el.innerHTML = `
   <div class="page-head">
@@ -29,7 +35,8 @@ export async function render(el, params) {
       <div class="field"><label>Tempat Lahir</label><input name="tempat_lahir" value="${v('tempat_lahir')}" /></div>
       <div class="field"><label>Tanggal Lahir</label><input type="date" name="tanggal_lahir" value="${v('tanggal_lahir')}" max="${hariIni()}" /></div>
       <div class="field"><label>Kelompok</label><select name="kelompok"><option value="">-</option>
-        ${kelompok.map((k) => `<option ${s?.kelompok === k ? 'selected' : ''}>${h(k)}</option>`).join('')}</select></div>
+        ${kelompok.map((k) => `<option ${s?.kelompok === k ? 'selected' : ''}>${h(k)}</option>`).join('')}</select>
+        ${multiLembaga() ? `<div class="hint" id="info-lembaga">Lembaga: <b>${h(namaLembaga(lembagaDari(s?.kelompok)))}</b></div>` : ''}</div>
       <div class="field"><label class="req">Tanggal Masuk</label><input type="date" name="tanggal_masuk" required value="${s ? v('tanggal_masuk') : hariIni()}" />
         <div class="hint">Bulan sebelum tanggal masuk tidak dihitung tunggakan.</div></div>
       <div class="field"><label>NIS</label><input name="nis" value="${v('nis')}" placeholder="Otomatis" /></div>
@@ -48,7 +55,7 @@ export async function render(el, params) {
 
     <h2 class="mt">SPP</h2>
     <div class="field">
-      <label class="check"><input type="radio" name="mode_spp" value="normal" ${mode === 'normal' ? 'checked' : ''}/> <span>Normal — mengikuti tarif SPP semester (sekarang ${rupiah(nominalSPP({ nominal_spp_khusus: null }, p))}/bulan)</span></label>
+      <label class="check"><input type="radio" name="mode_spp" value="normal" ${mode === 'normal' ? 'checked' : ''}/> <span>Normal — mengikuti tarif SPP semester (sekarang <b id="spp-normal">${rupiah(nominalSPP({ nominal_spp_khusus: null, kelompok: s?.kelompok }, p))}</b>/bulan)</span></label>
       <label class="check"><input type="radio" name="mode_spp" value="khusus" ${mode === 'khusus' ? 'checked' : ''}/> Keringanan (nominal khusus)</label>
       <label class="check"><input type="radio" name="mode_spp" value="bebas" ${mode === 'bebas' ? 'checked' : ''}/> Bebas SPP (gratis)</label>
     </div>
@@ -59,11 +66,7 @@ export async function render(el, params) {
 
     ${!s ? `
     <h2 class="mt">Biaya Saat Masuk</h2>
-    ${biayaBaru.length ? `
-      <p class="small muted" style="margin-top:0">Centang biaya yang ditagihkan untuk siswa ini (Tahun Ajaran ${h(p.tahun_ajaran_aktif)}). Matikan centang untuk siswa lama yang sudah melunasi sebelum memakai aplikasi ini.</p>
-      ${biayaBaru.map((j) => `<label class="check"><input type="checkbox" name="biaya" value="${h(j.kode)}" checked /> <span>${h(j.nama)} — <b>${rupiah(j.nominal)}</b></span></label>`).join('')}
-      <div class="small mt">Total: <b id="total-biaya">${rupiah(biayaBaru.reduce((x, j) => x + j.nominal, 0))}</b></div>`
-    : '<div class="hint">Belum ada jenis biaya untuk siswa baru. Admin dapat mengaturnya di Pengaturan → Jenis Biaya.</div>'}` : ''}
+    <div id="box-biaya"></div>` : ''}
 
     <div class="row mt between">
       <div>${s && isAdmin() ? '<button type="button" class="btn merah kecil" id="b-hapus">Hapus Siswa</button>' : ''}</div>
@@ -78,10 +81,30 @@ export async function render(el, params) {
     el.querySelector('#box-nom').classList.toggle('hidden', m !== 'khusus');
   };
   f.querySelectorAll('[name=mode_spp]').forEach((r) => r.addEventListener('change', sinkron));
-  f.querySelectorAll('[name=biaya]').forEach((c) => c.addEventListener('change', () => {
-    const tot = biayaBaru.filter((j) => f.querySelector(`[name=biaya][value="${j.kode}"]`)?.checked).reduce((x, j) => x + j.nominal, 0);
-    el.querySelector('#total-biaya').textContent = rupiah(tot);
-  }));
+  const gambarBiaya = () => {
+    const box = el.querySelector('#box-biaya');
+    if (!box) return;
+    const lama = new Set([...f.querySelectorAll('[name=biaya]:not(:checked)')].map((x) => x.value));
+    box.innerHTML = biayaBaru.length ? `
+      <p class="small muted" style="margin-top:0">Centang biaya yang ditagihkan untuk siswa ini (Tahun Ajaran ${h(p.tahun_ajaran_aktif)}${multiLembaga() ? `, nominal ${h(namaLembaga(lembagaDari(f.kelompok.value)))}` : ''}). Matikan centang untuk siswa lama yang sudah melunasi sebelum memakai aplikasi ini.</p>
+      ${biayaBaru.map((j) => `<label class="check"><input type="checkbox" name="biaya" value="${h(j.kode)}" ${lama.has(j.kode) ? '' : 'checked'} /> <span>${h(j.nama)} — <b>${rupiah(j.nominal)}</b></span></label>`).join('')}
+      <div class="small mt">Total: <b id="total-biaya"></b></div>`
+      : '<div class="hint">Belum ada jenis biaya untuk siswa baru. Admin dapat mengaturnya di Pengaturan → Jenis Biaya.</div>';
+    const hitung = () => {
+      const tot = biayaBaru.filter((j) => f.querySelector(`[name=biaya][value="${j.kode}"]`)?.checked).reduce((x, j) => x + j.nominal, 0);
+      const t = el.querySelector('#total-biaya'); if (t) t.textContent = rupiah(tot);
+    };
+    box.querySelectorAll('[name=biaya]').forEach((c) => c.addEventListener('change', hitung));
+    hitung();
+  };
+  gambarBiaya();
+  f.kelompok.addEventListener('change', () => {
+    biayaBaru = biayaUntuk(f.kelompok.value);
+    gambarBiaya();
+    el.querySelector('#spp-normal').textContent = rupiah(nominalSPP({ nominal_spp_khusus: null, kelompok: f.kelompok.value || null }, p));
+    const info = el.querySelector('#info-lembaga');
+    if (info) info.innerHTML = `Lembaga: <b>${h(namaLembaga(lembagaDari(f.kelompok.value)))}</b>`;
+  });
   sinkron();
 
   f.addEventListener('submit', (e) => {
@@ -93,6 +116,7 @@ export async function render(el, params) {
       if (!d.nama_anak) err.push('Nama anak wajib diisi');
       if (!d.nama_wali) err.push('Nama wali wajib diisi');
       if (!d.tanggal_masuk) err.push('Tanggal masuk wajib diisi');
+      if (batas && !d.kelompok) err.push(`Pilih kelompok (akun Anda khusus ${namaLembaga(batas)})`);
       const modeSpp = d.mode_spp;
       let nominal = null;
       if (modeSpp === 'khusus') {

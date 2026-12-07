@@ -2,6 +2,7 @@
 import { h, rupiah, tglPendek, inisial } from './format.js';
 import { bulanSemester, statusBulan, STATUS_INFO, kunciBulan, labelSemester, nominalSPP } from './semester.js';
 import { isAdmin, state, labelJenis } from './state.js';
+import { multiLembaga, lembagaSiswa, namaLembaga } from './lembaga.js';
 
 export function kepalaSiswaHTML(s, p) {
   const nom = nominalSPP(s, p);
@@ -12,6 +13,7 @@ export function kepalaSiswaHTML(s, p) {
       <h2>${h(s.nama_anak)}</h2>
       <div class="muted small">NIS ${h(s.nis)} · ${h(s.kelompok || 'Tanpa kelompok')} · Wali: <b>${h(s.nama_wali)}</b>${s.hubungan_wali ? ' (' + h(s.hubungan_wali) + ')' : ''}</div>
       <div class="mt" style="margin-top:.35rem">
+        ${multiLembaga() ? `<span class="badge hijau">${h(namaLembaga(lembagaSiswa(s)))}</span> ` : ''}
         ${s.status !== 'aktif' ? `<span class="badge abu">${h(s.status)}</span> ` : ''}
         ${nom === 0 ? `<span class="badge biru">Bebas SPP · ${h(s.keterangan_keringanan)}</span>`
           : s.nominal_spp_khusus != null ? `<span class="badge oranye">SPP khusus ${rupiah(nom)} · ${h(s.keterangan_keringanan)}</span>`

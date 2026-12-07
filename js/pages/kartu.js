@@ -3,6 +3,7 @@ import { state } from '../lib/state.js';
 import { h } from '../lib/format.js';
 import { semesterSekarang, taSesudah, taSebelum, petaBayar, labelSemester, bulanSemester, kunciBulan } from '../lib/semester.js';
 import { kartuHTML } from '../lib/doc.js';
+import { identitasSiswa, multiLembaga, opsiLembaga, cocokLembaga, lembagaSiswa, kelompokLembaga } from '../lib/lembaga.js';
 import { qrSVG, isiQRKartu } from '../lib/libs.js';
 import { cetak, unduhPDF } from '../lib/print.js';
 import { gagal, loadingHTML } from '../lib/ui.js';
@@ -19,6 +20,7 @@ export async function render(el, _p, query) {
     ta: taAktif,
     semester: kini.ta === taAktif ? kini.semester : 1,
     kelompok: '',
+    lembaga: '',
     mode: 'kosong',
     tata: 'dua',
   };
@@ -39,6 +41,7 @@ export async function render(el, _p, query) {
         <option value="kosong">Kosong (diisi tangan)</option><option value="terisi">Terisi (bulan lunas diberi tanda)</option></select></div>
       <div class="field"><label>Tata Letak</label><select id="o-tata">
         <option value="dua">2 kartu per lembar A4</option><option value="satu">1 kartu per lembar A5</option></select></div>
+      ${multiLembaga() ? `<div class="field"><label>Lembaga</label><select id="o-lem">${opsiLembaga('', { tanpa: semua.some((s) => !lembagaSiswa(s)) })}</select></div>` : ''}
       <div class="field"><label>Kelompok</label><select id="o-kel"><option value="">Semua kelompok</option>${kelompok.map((k) => `<option>${h(k)}</option>`).join('')}</select></div>
     </div>
     <details ${satu ? '' : 'open'}>
@@ -54,7 +57,11 @@ export async function render(el, _p, query) {
   </div>`;
 
   const daftarEl = el.querySelector('#daftar');
-  const kandidat = () => semua.filter((s) => (s.status === 'aktif' || s.id === query.siswa) && (!opsi.kelompok || s.kelompok === opsi.kelompok));
+  const isiKel = () => {
+    const ks = opsi.lembaga && opsi.lembaga !== '-' ? kelompok.filter((k) => kelompokLembaga(opsi.lembaga).includes(k)) : kelompok;
+    el.querySelector('#o-kel').innerHTML = `<option value="">Semua kelompok</option>${ks.map((k) => `<option>${h(k)}</option>`).join('')}`;
+  };
+  const kandidat = () => semua.filter((s) => (s.status === 'aktif' || s.id === query.siswa) && cocokLembaga(s, opsi.lembaga) && (!opsi.kelompok || s.kelompok === opsi.kelompok));
   const isiDaftar = () => {
     daftarEl.innerHTML = kandidat().map((s) => `
       <label class="check" style="font-weight:600"><input type="checkbox" value="${s.id}" ${pilih.has(s.id) ? 'checked' : ''}/> ${h(s.nama_anak)} <span class="small muted">${h(s.kelompok || '')}</span></label>`).join('') || '<div class="muted">Tidak ada siswa aktif.</div>';
@@ -81,7 +88,7 @@ export async function render(el, _p, query) {
       const kartu = [];
       for (const s of list) {
         const svg = await qrSVG(isiQRKartu(s));
-        kartu.push(kartuHTML(p, s, opsi.ta, opsi.semester, svg, peta ? (peta.get(s.id) || new Map()) : null));
+        kartu.push(kartuHTML(identitasSiswa(s), s, opsi.ta, opsi.semester, svg, peta ? (peta.get(s.id) || new Map()) : null));
       }
       if (id !== token) return;
       const per = opsi.tata === 'dua' ? 2 : 1;
@@ -107,8 +114,10 @@ export async function render(el, _p, query) {
     }
   }
 
-  const ubah = (sel, key, fn = (v) => v) => el.querySelector(sel).addEventListener('change', (e) => { opsi[key] = fn(e.target.value); if (key === 'kelompok') { pilih.clear(); kandidat().forEach((s) => pilih.add(s.id)); isiDaftar(); } pratinjau(); });
+  const ubah = (sel, key, fn = (v) => v) => el.querySelector(sel).addEventListener('change', (e) => { opsi[key] = fn(e.target.value); if (key === 'lembaga') { opsi.kelompok = ''; isiKel(); }
+    if (key === 'kelompok' || key === 'lembaga') { pilih.clear(); kandidat().forEach((s) => pilih.add(s.id)); isiDaftar(); } pratinjau(); });
   ubah('#o-ta', 'ta'); ubah('#o-sem', 'semester', Number); ubah('#o-mode', 'mode'); ubah('#o-tata', 'tata'); ubah('#o-kel', 'kelompok');
+  if (el.querySelector('#o-lem')) ubah('#o-lem', 'lembaga');
   daftarEl.addEventListener('change', (e) => { if (e.target.checked) pilih.add(e.target.value); else pilih.delete(e.target.value); pratinjau(); });
   el.querySelector('#b-all').addEventListener('click', () => { kandidat().forEach((s) => pilih.add(s.id)); isiDaftar(); pratinjau(); });
   el.querySelector('#b-none').addEventListener('click', () => { pilih.clear(); isiDaftar(); pratinjau(); });

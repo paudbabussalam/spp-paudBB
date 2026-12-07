@@ -23,7 +23,7 @@ export function kopHTML(p) {
 export function ttdHTML(p, tanggal) {
   return `
   <div class="ttd">
-    <div>Mengetahui,<br/>Kepala ${h(p.nama_singkat)}<div class="nama-ttd">${h(p.kepala_sekolah) || '(......................................)'}</div></div>
+    <div>Mengetahui,<br/>${h(p.jabatan_kepala || 'Kepala')} ${h(p.nama_singkat)}<div class="nama-ttd">${h(p.kepala_sekolah) || '(......................................)'}</div></div>
     <div>${h(p.tempat_ttd)}, ${tglIndo(tanggal)}<br/>Bendahara<div class="nama-ttd">${h(p.bendahara) || '(......................................)'}</div></div>
   </div>`;
 }

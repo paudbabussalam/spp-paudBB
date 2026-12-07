@@ -1,6 +1,7 @@
 // Logika tahun ajaran (Juli–Juni) & status SPP per bulan
 import { NAMA_BULAN, hariIni, parseTgl } from './format.js';
 import { state } from './state.js';
+import { lembagaDari, dataLembaga } from './lembaga.js';
 
 /** '2026/2027' -> { th1: 2026, th2: 2027 } */
 export function parseTA(ta) {
@@ -33,23 +34,32 @@ export function semesterSekarang() {
 
 export const kunciBulan = (bulan, tahun) => `${tahun}-${String(bulan).padStart(2, '0')}`;
 
-/** Tarif SPP semester (null jika tidak diatur -> pakai nominal standar) */
-export function tarifSemester(ta, semester) {
-  const t = state.tarif.find((x) => x.tahun_ajaran === ta && x.semester === semester);
+/** Tarif SPP semester (null jika tidak diatur). lembaga '' = tarif umum. */
+export function tarifSemester(ta, semester, lembaga = '') {
+  const t = state.tarif.find((x) => x.tahun_ajaran === ta && x.semester === semester && (x.lembaga || '') === (lembaga || ''));
   return t ? t.nominal : null;
 }
-/** Nominal SPP standar untuk satu semester (tanpa keringanan siswa) */
-export function nominalStandar(pengaturan, ta, semester) {
-  return tarifSemester(ta, semester) ?? pengaturan.nominal_spp;
+/**
+ * Nominal SPP standar satu semester (tanpa keringanan siswa):
+ * tarif semester lembaga -> SPP standar lembaga -> tarif semester umum -> SPP standar umum.
+ */
+export function nominalStandar(pengaturan, ta, semester, lembaga = null) {
+  if (lembaga) {
+    const t = tarifSemester(ta, semester, lembaga);
+    if (t !== null) return t;
+    const l = dataLembaga(lembaga);
+    if (l && l.nominal_spp !== null && l.nominal_spp !== undefined) return l.nominal_spp;
+  }
+  return tarifSemester(ta, semester) ?? (state.pengaturan || pengaturan).nominal_spp;
 }
 /**
- * Nominal SPP seorang siswa. Urutan: keringanan siswa -> tarif semester -> nominal standar.
+ * Nominal SPP seorang siswa. Urutan: keringanan siswa -> tarif/standar lembaganya -> tarif/standar umum.
  * Tanpa bulan/tahun: nominal untuk semester berjalan.
  */
 export function nominalSPP(siswa, pengaturan, bulan, tahun) {
   if (siswa.nominal_spp_khusus !== null && siswa.nominal_spp_khusus !== undefined) return siswa.nominal_spp_khusus;
   if (!bulan) { const k = semesterSekarang(); bulan = k.bulan; tahun = k.tahun; }
-  return nominalStandar(pengaturan, taDari(bulan, tahun), semesterDari(bulan));
+  return nominalStandar(pengaturan, taDari(bulan, tahun), semesterDari(bulan), lembagaDari(siswa.kelompok));
 }
 /** Nominal SPP siswa untuk satu semester tertentu */
 export const nominalSPPSemester = (siswa, pengaturan, ta, semester) =>

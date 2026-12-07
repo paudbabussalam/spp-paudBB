@@ -5,6 +5,8 @@ import { petaBayar, bulanTA, statusBulan } from '../lib/semester.js';
 import { modal, gagal, sukses, denganLoading, konfirmasi } from '../lib/ui.js';
 import { libXLSX } from '../lib/libs.js';
 import { eksporExcel } from '../lib/print.js';
+import { nominalSPP } from '../lib/semester.js';
+import { multiLembaga, opsiLembaga, cocokLembaga, lembagaSiswa, namaLembaga } from '../lib/lembaga.js';
 
 const KOLOM_IMPORT = [
   ['nama_anak', 'Nama Anak*'], ['nama_panggilan', 'Nama Panggilan'], ['jenis_kelamin', 'L/P'],
@@ -34,6 +36,7 @@ export async function render(el, _p, query) {
   <div class="card">
     <div class="row mb">
       <input id="cari" class="grow" type="search" placeholder="🔍 Cari nama anak, nama wali, atau NIS…" value="${h(query.q || '')}" style="min-width:220px" />
+      ${multiLembaga() ? `<select id="f-lem" style="width:auto">${opsiLembaga(query.lembaga || '', { tanpa: siswa.some((s) => !lembagaSiswa(s)) })}</select>` : ''}
       <select id="f-kel" style="width:auto"><option value="">Semua kelompok</option>${kelompokAda.map((k) => `<option>${h(k)}</option>`).join('')}<option value="__kosong">— Belum ada kelompok —</option></select>
       <select id="f-st" style="width:auto">
         <option value="aktif">Aktif</option><option value="lulus">Lulus</option><option value="keluar">Keluar</option><option value="">Semua status</option>
@@ -70,7 +73,8 @@ export async function render(el, _p, query) {
     const q = el.querySelector('#cari').value.trim().toLowerCase();
     const kel = el.querySelector('#f-kel').value;
     const st = el.querySelector('#f-st').value;
-    const list = siswa.filter((s) =>
+    const lem = el.querySelector('#f-lem')?.value || '';
+    const list = siswa.filter((s) => cocokLembaga(s, lem) &&
       (!q || [s.nama_anak, s.nama_wali, s.nis, s.nama_panggilan].some((v) => String(v || '').toLowerCase().includes(q))) &&
       (!kel || (kel === '__kosong' ? !s.kelompok : s.kelompok === kel)) && (!st || s.status === st));
     tampilIds = list.map((s) => s.id);
@@ -93,6 +97,7 @@ export async function render(el, _p, query) {
   el.querySelector('#cari').addEventListener('input', debounce(tampil, 150));
   el.querySelector('#f-kel').addEventListener('change', tampil);
   el.querySelector('#f-st').addEventListener('change', tampil);
+  el.querySelector('#f-lem')?.addEventListener('change', tampil);
   tb.addEventListener('change', (e) => {
     const c = e.target.closest('[data-cek]');
     if (!c) return;
@@ -134,7 +139,7 @@ export async function render(el, _p, query) {
     header: ['No', 'NIS', 'Nama Anak', 'L/P', 'Tempat, Tgl Lahir', 'Nama Wali', 'Hubungan', 'No HP', 'Alamat', 'Kelompok', 'Tgl Masuk', 'SPP/Bulan', 'Status'],
     rows: siswa.map((s, i) => [i + 1, s.nis, s.nama_anak, s.jenis_kelamin || '', [s.tempat_lahir, s.tanggal_lahir ? tglIndo(s.tanggal_lahir) : ''].filter(Boolean).join(', '),
       s.nama_wali, s.hubungan_wali || '', s.no_hp_wali || '', s.alamat || '', s.kelompok || '', tglIndo(s.tanggal_masuk),
-      s.nominal_spp_khusus ?? p.nominal_spp, s.status]),
+      nominalSPP(s, p), s.status]),
   }));
 
   el.querySelector('#b-import').addEventListener('click', () => bukaImport(p, siswa));

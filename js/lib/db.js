@@ -1,4 +1,5 @@
 // Koneksi Supabase + fungsi data
+import { state } from './state.js';
 const cfg = window.APP_CONFIG || {};
 export const configOK = Boolean(
   window.supabase && cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_URL.includes('xxxx')
@@ -158,17 +159,48 @@ export async function ubahJenisBiaya(kode, data) {
 export async function hapusJenisBiaya(kode) {
   return cek(await sb.from('jenis_biaya').delete().eq('kode', kode));
 }
-export const terapkanBiaya = (kode, kelompok = null, tahunAjaran = null) =>
-  rpc('terapkan_biaya', { p_jenis: kode, p_kelompok: kelompok, p_tahun_ajaran: tahunAjaran });
+export const terapkanBiaya = (kode, kelompok = null, tahunAjaran = null, lembaga = null) =>
+  rpc('terapkan_biaya', lembaga
+    ? { p_jenis: kode, p_kelompok: kelompok, p_tahun_ajaran: tahunAjaran, p_lembaga: lembaga }
+    : { p_jenis: kode, p_kelompok: kelompok, p_tahun_ajaran: tahunAjaran });
 export async function daftarTarif() {
   return cek(await sb.from('tarif_spp').select('*').order('tahun_ajaran').order('semester'));
 }
-/** Simpan tarif SPP semester; nominal null = kembali ke nominal standar */
-export async function simpanTarif(tahunAjaran, semester, nominal) {
-  cek(await sb.from('tarif_spp').delete().eq('tahun_ajaran', tahunAjaran).eq('semester', semester));
+/** Simpan tarif SPP semester; nominal null = kembali ke nominal standar. lembaga '' = tarif umum. */
+export async function simpanTarif(tahunAjaran, semester, nominal, lembaga = '') {
+  let q = sb.from('tarif_spp').delete().eq('tahun_ajaran', tahunAjaran).eq('semester', semester);
+  if (lembaga) q = q.eq('lembaga', lembaga); else if (state.lembaga.length) q = q.eq('lembaga', '');
+  cek(await q);
   if (nominal !== null && nominal !== undefined) {
-    cek(await sb.from('tarif_spp').insert({ tahun_ajaran: tahunAjaran, semester, nominal }).select());
+    const baris = { tahun_ajaran: tahunAjaran, semester, nominal };
+    if (lembaga) baris.lembaga = lembaga;
+    cek(await sb.from('tarif_spp').insert(baris).select());
   }
+}
+
+// ---------- Lembaga (unit, mis. TK & KB) ----------
+export async function daftarLembaga() {
+  return cek(await sb.from('lembaga').select('*').order('urutan').order('kode'));
+}
+export async function tambahLembaga(data) {
+  return cek(await sb.from('lembaga').insert(data).select().single());
+}
+export async function ubahLembaga(kode, data) {
+  return cek(await sb.from('lembaga').update(data).eq('kode', kode).select().single());
+}
+export async function hapusLembaga(kode) {
+  cek(await sb.from('tarif_spp').delete().eq('lembaga', kode));
+  return cek(await sb.from('lembaga').delete().eq('kode', kode));
+}
+export const aturLembagaAkun = (id, lembaga) => rpc('atur_lembaga_akun', { p_user_id: id, p_lembaga: lembaga || null });
+/** Cari nomor kwitansi lengkap dari nomor urut pendek (mis. 12) pada bulan tertentu */
+export async function cariKwitansiPendek(tahun, bulan, urut) {
+  const pola = `KW/%/${tahun}/${String(bulan).padStart(2, '0')}/${String(urut).padStart(4, '0')}`;
+  const [a, b] = await Promise.all([
+    sb.from('pembayaran_spp').select('no_kwitansi').like('no_kwitansi', pola).limit(50),
+    sb.from('pembayaran_lain').select('no_kwitansi').like('no_kwitansi', pola).limit(50),
+  ]);
+  return [...new Set([...cek(a), ...cek(b)].map((r) => r.no_kwitansi))].sort();
 }
 
 export async function transaksiTerakhir(n = 10) {
@@ -212,7 +244,7 @@ export async function logAktivitas(n = 100) {
 
 /** Untuk backup */
 export async function semuaTabel() {
-  const [siswa, spp, tagihan, lain, profil, pengaturan, jenis_biaya, tarif_spp] = await Promise.all([
+  const [siswa, spp, tagihan, lain, profil, pengaturan, jenis_biaya, tarif_spp, lembaga] = await Promise.all([
     daftarSiswa(),
     ambilSemua(() => sb.from('pembayaran_spp').select('*').order('tanggal_bayar')),
     semuaTagihan(),
@@ -221,6 +253,7 @@ export async function semuaTabel() {
     getPengaturan(),
     daftarJenisBiaya().catch(() => []),
     daftarTarif().catch(() => []),
+    daftarLembaga().catch(() => []),
   ]);
-  return { siswa, pembayaran_spp: spp, tagihan_lain: tagihan, pembayaran_lain: lain, jenis_biaya, tarif_spp, profil, pengaturan: [pengaturan] };
+  return { siswa, pembayaran_spp: spp, tagihan_lain: tagihan, pembayaran_lain: lain, jenis_biaya, tarif_spp, lembaga, profil, pengaturan: [pengaturan] };
 }

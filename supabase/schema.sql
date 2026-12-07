@@ -51,6 +51,9 @@ alter table public.pengaturan alter column kode_sekolah set default 'SKL';
 alter table public.pengaturan add column if not exists logo text;
 alter table public.pengaturan add column if not exists warna_tema text not null default '#1D4289';
 alter table public.pengaturan add column if not exists warna_aksen text not null default '#F0A229';
+-- Banyak lembaga (mis. TK & KB dalam satu yayasan): nomor NIS/kwitansi terpisah per lembaga, jabatan penanda tangan
+alter table public.pengaturan add column if not exists nomor_per_lembaga boolean not null default true;
+alter table public.pengaturan add column if not exists jabatan_kepala text not null default 'Kepala';
 do $$ begin
   alter table public.pengaturan add constraint pengaturan_kode_sekolah_cek check (kode_sekolah ~ '^[A-Z0-9]{2,8}$');
 exception when duplicate_object then null; end $$;
@@ -171,11 +174,21 @@ begin
   return v;
 end $$;
 
-create or replace function public.buat_no_kwitansi(p_tanggal date) returns text
+drop function if exists public.buat_no_kwitansi(date);
+-- Nomor kwitansi: KW/<kode>/2026/12/0001. Dengan lembaga & nomor terpisah: kode & urutan milik lembaga.
+create or replace function public.buat_no_kwitansi(p_tanggal date, p_lembaga text default null) returns text
 language plpgsql security definer set search_path = public as $$
+declare
+  pisah boolean := coalesce((select nomor_per_lembaga from public.pengaturan where id = 1), true);
+  kd    text;
+  kunci text := 'KW-' || to_char(p_tanggal, 'YYYY-MM');
 begin
-  return 'KW/' || coalesce((select kode_sekolah from public.pengaturan where id = 1), 'SKL') || '/' || to_char(p_tanggal, 'YYYY/MM') || '/' ||
-         lpad(public.next_nomor('KW-' || to_char(p_tanggal, 'YYYY-MM'))::text, 4, '0');
+  if p_lembaga is not null and pisah then
+    kd := p_lembaga; kunci := 'KW-' || p_lembaga || '-' || to_char(p_tanggal, 'YYYY-MM');
+  else
+    kd := coalesce((select kode_sekolah from public.pengaturan where id = 1), 'SKL');
+  end if;
+  return 'KW/' || kd || '/' || to_char(p_tanggal, 'YYYY/MM') || '/' || lpad(public.next_nomor(kunci)::text, 4, '0');
 end $$;
 
 create or replace function public.tahun_ajaran_dari(p_bulan int, p_tahun int) returns text
@@ -208,8 +221,73 @@ create table if not exists public.tarif_spp (
   tahun_ajaran  text not null check (tahun_ajaran ~ '^\d{4}/\d{4}$'),
   semester      int  not null check (semester in (1,2)),
   nominal       int  not null check (nominal >= 0),
-  primary key (tahun_ajaran, semester)
+  lembaga       text not null default '',   -- '' = berlaku umum; kode lembaga = khusus lembaga itu
+  primary key (tahun_ajaran, semester, lembaga)
 );
+alter table public.tarif_spp add column if not exists lembaga text not null default '';
+do $$ begin
+  if (select array_length(conkey, 1) from pg_constraint where conname = 'tarif_spp_pkey') = 2 then
+    alter table public.tarif_spp drop constraint tarif_spp_pkey;
+    alter table public.tarif_spp add primary key (tahun_ajaran, semester, lembaga);
+  end if;
+end $$;
+
+-- Nominal biaya berbeda per lembaga: {"KB": 100000, "TK": 150000}. 0 = tidak berlaku untuk lembaga itu.
+alter table public.jenis_biaya add column if not exists nominal_lembaga jsonb not null default '{}'::jsonb;
+
+-- ---------------------------------------------------------------------
+-- LEMBAGA / UNIT (opsional). Contoh: satu yayasan dengan KB dan TK.
+-- Jika tabel ini kosong, aplikasi berjalan sebagai satu lembaga (identitas di pengaturan).
+-- Siswa masuk lembaga sesuai kelompoknya (kolom kelompok).
+-- Kolom identitas yang kosong mengikuti identitas umum di pengaturan.
+-- ---------------------------------------------------------------------
+create table if not exists public.lembaga (
+  kode            text primary key check (kode ~ '^[A-Z0-9]{2,8}$'),
+  nama_lembaga    text not null check (length(trim(nama_lembaga)) > 0),
+  nama_singkat    text not null check (length(trim(nama_singkat)) > 0),
+  alamat_1        text not null default '',
+  alamat_2        text not null default '',
+  telepon         text not null default '',
+  email           text not null default '',
+  tempat_ttd      text not null default '',
+  kepala_sekolah  text not null default '',
+  jabatan_kepala  text not null default 'Kepala',
+  bendahara       text not null default '',
+  kelompok        text[] not null default '{}',
+  nominal_spp     int check (nominal_spp is null or nominal_spp >= 0),
+  logo            text check (logo is null or (logo like 'data:image/%' and length(logo) <= 400000)),
+  urutan          int not null default 0,
+  created_at      timestamptz not null default now()
+);
+-- Petugas yang dibatasi ke satu lembaga (null = semua lembaga). Admin selalu melihat semua.
+alter table public.profil add column if not exists lembaga text references public.lembaga (kode) on update cascade on delete set null;
+
+-- Lembaga dari nama kelompok (null = tidak termasuk lembaga mana pun)
+create or replace function public.lembaga_dari_kelompok(p_kelompok text) returns text
+language sql stable security definer set search_path = public as $$
+  select kode from public.lembaga where p_kelompok is not null and p_kelompok = any(kelompok) order by urutan, kode limit 1;
+$$;
+-- Lembaga yang boleh diakses akun yang sedang login (null = semua)
+create or replace function public.lembaga_saya() returns text
+language sql stable security definer set search_path = public as $$
+  select lembaga from public.profil where id = auth.uid() and peran = 'petugas';
+$$;
+create or replace function public.boleh_akses_kelompok(p_kelompok text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.lembaga_saya() is null or public.lembaga_dari_kelompok(p_kelompok) is not distinct from public.lembaga_saya();
+$$;
+create or replace function public.boleh_akses_siswa(p_siswa_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.lembaga_saya() is null
+      or exists (select 1 from public.siswa s where s.id = p_siswa_id
+                 and public.lembaga_dari_kelompok(s.kelompok) is not distinct from public.lembaga_saya());
+$$;
+-- Nominal satu jenis biaya untuk siswa di kelompok tertentu (mengikuti nominal khusus lembaganya)
+create or replace function public.nominal_biaya(p_jenis text, p_kelompok text) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((jb.nominal_lembaga ->> public.lembaga_dari_kelompok(p_kelompok))::int, jb.nominal)
+  from public.jenis_biaya jb where jb.kode = p_jenis;
+$$;
 
 create table if not exists public.migrasi (kode text primary key, waktu timestamptz not null default now());
 
@@ -253,13 +331,20 @@ do $$ begin
   end if;
 end $$;
 
--- Nominal SPP satu siswa untuk satu bulan: keringanan -> tarif semester -> nominal standar
+-- Nominal SPP satu siswa untuk satu bulan:
+-- keringanan -> tarif semester lembaganya -> SPP standar lembaganya -> tarif semester umum -> SPP standar umum
 create or replace function public.nominal_spp_bulan(p_siswa public.siswa, p_bulan int, p_tahun int)
 returns int language sql stable security definer set search_path = public as $$
+  with lk as (select public.lembaga_dari_kelompok(p_siswa.kelompok) as kode)
   select coalesce(
     p_siswa.nominal_spp_khusus,
+    (select t.nominal from public.tarif_spp t, lk
+      where lk.kode is not null and t.lembaga = lk.kode
+        and t.tahun_ajaran = public.tahun_ajaran_dari(p_bulan, p_tahun)
+        and t.semester = case when p_bulan >= 7 then 1 else 2 end),
+    (select l.nominal_spp from public.lembaga l, lk where l.kode = lk.kode),
     (select nominal from public.tarif_spp
-      where tahun_ajaran = public.tahun_ajaran_dari(p_bulan, p_tahun)
+      where lembaga = '' and tahun_ajaran = public.tahun_ajaran_dari(p_bulan, p_tahun)
         and semester = case when p_bulan >= 7 then 1 else 2 end),
     (select nominal_spp from public.pengaturan where id = 1));
 $$;
@@ -296,12 +381,20 @@ where id = (select id from public.profil order by created_at, id limit 1)
 -- NIS otomatis: <kode sekolah>-2026-001
 create or replace function public.set_nis() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare th text; kd text := coalesce((select kode_sekolah from public.pengaturan where id = 1), 'SKL');
+declare
+  th    text;
+  kd    text := coalesce((select kode_sekolah from public.pengaturan where id = 1), 'SKL');
+  lk    text := public.lembaga_dari_kelompok(new.kelompok);
+  kunci text;
 begin
   if new.nis is null or trim(new.nis) = '' then
     th := to_char(coalesce(new.tanggal_masuk, public.hari_ini()), 'YYYY');
+    kunci := 'NIS-' || th;
+    if lk is not null and coalesce((select nomor_per_lembaga from public.pengaturan where id = 1), true) then
+      kd := lk; kunci := 'NIS-' || lk || '-' || th;
+    end if;
     loop
-      new.nis := kd || '-' || th || '-' || lpad(public.next_nomor('NIS-' || th)::text, 3, '0');
+      new.nis := kd || '-' || th || '-' || lpad(public.next_nomor(kunci)::text, 3, '0');
       exit when not exists (select 1 from public.siswa where nis = new.nis);
     end loop;
   else
@@ -367,13 +460,13 @@ declare
 begin
   if not public.is_staff() then raise exception 'Akses ditolak. Silakan login.'; end if;
   select * into s from public.siswa where id = p_siswa_id;
-  if not found then raise exception 'Data siswa tidak ditemukan.'; end if;
+  if not found or not public.boleh_akses_siswa(p_siswa_id) then raise exception 'Data siswa tidak ditemukan.'; end if;
   if p_bulan is null or jsonb_typeof(p_bulan) <> 'array' or jsonb_array_length(p_bulan) = 0 then
     raise exception 'Pilih minimal satu bulan.';
   end if;
   if v_tgl > public.hari_ini() then raise exception 'Tanggal bayar tidak boleh di masa depan.'; end if;
 
-  v_kw := public.buat_no_kwitansi(v_tgl);
+  v_kw := public.buat_no_kwitansi(v_tgl, public.lembaga_dari_kelompok(s.kelompok));
 
   for el in select * from jsonb_array_elements(p_bulan) loop
     b := (el->>'bulan')::int;
@@ -410,20 +503,24 @@ create or replace function public.buat_tagihan(
 returns uuid
 language plpgsql security definer set search_path = public as $$
 declare
-  jb   public.jenis_biaya%rowtype;
-  v_ta text := coalesce(p_tahun_ajaran, (select tahun_ajaran_aktif from public.pengaturan where id = 1));
-  v_id uuid;
+  jb    public.jenis_biaya%rowtype;
+  v_ta  text := coalesce(p_tahun_ajaran, (select tahun_ajaran_aktif from public.pengaturan where id = 1));
+  v_id  uuid;
+  v_nom int;
 begin
   if not public.is_staff() then raise exception 'Akses ditolak. Silakan login.'; end if;
   select * into jb from public.jenis_biaya where kode = p_jenis;
   if not found then raise exception 'Jenis biaya tidak dikenal.'; end if;
-  if not exists (select 1 from public.siswa where id = p_siswa_id) then raise exception 'Data siswa tidak ditemukan.'; end if;
-  if coalesce(p_total, jb.nominal) <= 0 then raise exception 'Nominal % belum diatur.', jb.nama; end if;
-  if p_total is not null and not public.is_admin() and p_total <> jb.nominal then
+  if not exists (select 1 from public.siswa where id = p_siswa_id) or not public.boleh_akses_siswa(p_siswa_id) then
+    raise exception 'Data siswa tidak ditemukan.';
+  end if;
+  v_nom := public.nominal_biaya(p_jenis, (select kelompok from public.siswa where id = p_siswa_id));
+  if coalesce(p_total, v_nom) <= 0 then raise exception 'Nominal % belum diatur (atau tidak berlaku untuk lembaga siswa ini).', jb.nama; end if;
+  if p_total is not null and not public.is_admin() and p_total <> v_nom then
     raise exception 'Hanya admin yang boleh mengubah nominal tagihan.';
   end if;
   insert into public.tagihan_lain (siswa_id, jenis, tahun_ajaran, total_tagihan)
-  values (p_siswa_id, p_jenis, v_ta, coalesce(p_total, jb.nominal))
+  values (p_siswa_id, p_jenis, v_ta, coalesce(p_total, v_nom))
   on conflict (siswa_id, jenis, tahun_ajaran) do nothing
   returning id into v_id;
   if v_id is null then raise exception 'Tagihan % tahun ajaran % sudah ada untuk siswa ini.', jb.nama, v_ta; end if;
@@ -431,7 +528,8 @@ begin
 end $$;
 
 -- Tagihkan satu jenis biaya ke banyak siswa aktif sekaligus (admin). Yang sudah punya dilewati.
-create or replace function public.terapkan_biaya(p_jenis text, p_kelompok text default null, p_tahun_ajaran text default null)
+drop function if exists public.terapkan_biaya(text, text, text);
+create or replace function public.terapkan_biaya(p_jenis text, p_kelompok text default null, p_tahun_ajaran text default null, p_lembaga text default null)
 returns int
 language plpgsql security definer set search_path = public as $$
 declare
@@ -442,14 +540,19 @@ begin
   if not public.is_admin() then raise exception 'Hanya admin.'; end if;
   select * into jb from public.jenis_biaya where kode = p_jenis;
   if not found then raise exception 'Jenis biaya tidak dikenal.'; end if;
-  if jb.nominal <= 0 then raise exception 'Nominal % masih Rp 0. Atur dulu nominalnya.', jb.nama; end if;
+  if jb.nominal <= 0 and not exists (select 1 from jsonb_each_text(jb.nominal_lembaga) e where e.value::int > 0) then
+    raise exception 'Nominal % masih Rp 0. Atur dulu nominalnya.', jb.nama;
+  end if;
   insert into public.tagihan_lain (siswa_id, jenis, tahun_ajaran, total_tagihan)
-  select s.id, jb.kode, v_ta, jb.nominal from public.siswa s
-  where s.status = 'aktif' and (p_kelompok is null or s.kelompok = p_kelompok)
+  select x.id, jb.kode, v_ta, x.nom from (
+    select s.id, public.nominal_biaya(jb.kode, s.kelompok) as nom from public.siswa s
+    where s.status = 'aktif' and (p_kelompok is null or s.kelompok = p_kelompok)
+      and (p_lembaga is null or public.lembaga_dari_kelompok(s.kelompok) = p_lembaga)
+  ) x where x.nom > 0
   on conflict (siswa_id, jenis, tahun_ajaran) do nothing;
   get diagnostics n = row_count;
   insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
-  values (auth.uid(), 'TAGIHKAN', 'tagihan_lain', format('%s ke %s siswa (%s, TA %s)', jb.nama, n, coalesce(p_kelompok, 'semua'), v_ta));
+  values (auth.uid(), 'TAGIHKAN', 'tagihan_lain', format('%s ke %s siswa (%s, TA %s)', jb.nama, n, coalesce(p_kelompok, p_lembaga, 'semua'), v_ta));
   return n;
 end $$;
 
@@ -469,7 +572,7 @@ begin
   if p_nominal is null or p_nominal <= 0 then raise exception 'Nominal harus lebih dari 0.'; end if;
   if v_tgl > public.hari_ini() then raise exception 'Tanggal bayar tidak boleh di masa depan.'; end if;
   select * into v_tag from public.tagihan_lain where id = p_tagihan_id for update;
-  if not found then raise exception 'Tagihan tidak ditemukan.'; end if;
+  if not found or not public.boleh_akses_siswa(v_tag.siswa_id) then raise exception 'Tagihan tidak ditemukan.'; end if;
   select nama into v_nama from public.jenis_biaya where kode = v_tag.jenis;
   select coalesce(sum(nominal),0) into v_sudah from public.pembayaran_lain where tagihan_id = v_tag.id;
   if v_sudah >= v_tag.total_tagihan then raise exception '% sudah lunas.', v_nama; end if;
@@ -477,7 +580,7 @@ begin
     raise exception 'Nominal melebihi sisa tagihan % (sisa Rp %).', v_nama,
       replace(to_char(v_tag.total_tagihan - v_sudah, 'FM999,999,999'), ',', '.');
   end if;
-  v_kw := public.buat_no_kwitansi(v_tgl);
+  v_kw := public.buat_no_kwitansi(v_tgl, public.lembaga_dari_kelompok((select kelompok from public.siswa where id = v_tag.siswa_id)));
   insert into public.pembayaran_lain
     (tagihan_id, siswa_id, jenis, nominal, tanggal_bayar, no_kwitansi, petugas_id, catatan)
   values (v_tag.id, v_tag.siswa_id, v_tag.jenis, p_nominal, v_tgl, v_kw, auth.uid(), nullif(trim(p_catatan),''));
@@ -506,15 +609,16 @@ begin
     raise exception 'Pilih minimal satu biaya yang dibayar.';
   end if;
   if v_tgl > public.hari_ini() then raise exception 'Tanggal bayar tidak boleh di masa depan.'; end if;
-  v_kw := public.buat_no_kwitansi(v_tgl);
+  select t.siswa_id into v_siswa from public.tagihan_lain t where t.id = (p_items->0->>'tagihan_id')::uuid;
+  if v_siswa is null or not public.boleh_akses_siswa(v_siswa) then raise exception 'Tagihan tidak ditemukan.'; end if;
+  v_kw := public.buat_no_kwitansi(v_tgl, public.lembaga_dari_kelompok((select kelompok from public.siswa where id = v_siswa)));
   for el in select * from jsonb_array_elements(p_items) loop
     v_nom := (el->>'nominal')::int;
     select * into v_tag from public.tagihan_lain where id = (el->>'tagihan_id')::uuid for update;
     if not found then raise exception 'Tagihan tidak ditemukan.'; end if;
     if v_tag.id = any(v_ids) then raise exception 'Tagihan yang sama dipilih dua kali.'; end if;
     v_ids := v_ids || v_tag.id;
-    if v_siswa is null then v_siswa := v_tag.siswa_id;
-    elsif v_siswa <> v_tag.siswa_id then raise exception 'Semua tagihan dalam satu kwitansi harus milik siswa yang sama.';
+    if v_siswa <> v_tag.siswa_id then raise exception 'Semua tagihan dalam satu kwitansi harus milik siswa yang sama.';
     end if;
     select nama into v_nama from public.jenis_biaya where kode = v_tag.jenis;
     if v_nom is null or v_nom <= 0 then raise exception 'Nominal % harus lebih dari 0.', v_nama; end if;
@@ -581,9 +685,11 @@ begin
   update public.pengaturan set tahun_ajaran_aktif = baru, updated_at = now() where id = 1;
   -- tagihan daftar ulang untuk siswa yang baru saja naik
   insert into public.tagihan_lain (siswa_id, jenis, tahun_ajaran, total_tagihan)
-  select s.id, jb.kode, baru, jb.nominal
-  from public.siswa s join public.jenis_biaya jb on jb.kelompok_tujuan = s.kelompok
-  where s.id = any(naik) and jb.berlaku = 'daftar_ulang' and jb.aktif and jb.nominal > 0
+  select x.id, x.kode, baru, x.nom from (
+    select s.id, jb.kode, public.nominal_biaya(jb.kode, s.kelompok) as nom
+    from public.siswa s join public.jenis_biaya jb on jb.kelompok_tujuan = s.kelompok
+    where s.id = any(naik) and jb.berlaku = 'daftar_ulang' and jb.aktif
+  ) x where x.nom > 0
   on conflict (siswa_id, jenis, tahun_ajaran) do nothing;
   get diagnostics v_tag = row_count;
   insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
@@ -620,15 +726,29 @@ create constraint trigger trg_jaga_admin after update or delete on public.profil
   deferrable initially deferred for each row execute function public.jaga_admin_terakhir();
 
 -- Daftar akun beserta email, login terakhir, dan status
+drop function if exists public.daftar_akun();
 create or replace function public.daftar_akun()
-returns table (id uuid, nama text, email text, peran text, aktif boolean, login_terakhir timestamptz, dibuat timestamptz)
+returns table (id uuid, nama text, email text, peran text, aktif boolean, login_terakhir timestamptz, dibuat timestamptz, lembaga text)
 language plpgsql stable security definer set search_path = public, auth as $$
 begin
   if not public.is_admin() then raise exception 'Hanya admin.'; end if;
   return query
-    select p.id, p.nama, coalesce(u.email, p.email)::text, p.peran, p.aktif, u.last_sign_in_at, p.created_at
+    select p.id, p.nama, coalesce(u.email, p.email)::text, p.peran, p.aktif, u.last_sign_in_at, p.created_at, p.lembaga
     from public.profil p left join auth.users u on u.id = p.id
     order by p.created_at;
+end $$;
+
+-- Batasi akun petugas ke satu lembaga (null = semua lembaga)
+create or replace function public.atur_lembaga_akun(p_user_id uuid, p_lembaga text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Hanya admin.'; end if;
+  if p_lembaga is not null and not exists (select 1 from public.lembaga where kode = p_lembaga) then
+    raise exception 'Lembaga tidak dikenal.';
+  end if;
+  update public.profil set lembaga = nullif(p_lembaga, '') where id = p_user_id;
+  insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
+  values (auth.uid(), 'AKUN_LEMBAGA', 'profil', coalesce(p_lembaga, 'semua lembaga'));
 end $$;
 
 -- Buat akun baru (langsung aktif, tanpa konfirmasi email)
@@ -844,6 +964,11 @@ alter table public.nomor_urut      enable row level security;
 alter table public.log_aktivitas   enable row level security;
 alter table public.jenis_biaya     enable row level security;
 alter table public.tarif_spp       enable row level security;
+alter table public.lembaga         enable row level security;
+drop policy if exists "lembaga_select" on public.lembaga;
+create policy "lembaga_select" on public.lembaga for select to authenticated using (public.is_staff());
+drop policy if exists "lembaga_tulis" on public.lembaga;
+create policy "lembaga_tulis" on public.lembaga for all to authenticated using (public.is_admin()) with check (public.is_admin());
 alter table public.migrasi         enable row level security;
 alter table public.detak           enable row level security;
 drop policy if exists "detak_select" on public.detak;
@@ -873,24 +998,30 @@ create policy "pengaturan_update" on public.pengaturan for update to authenticat
   using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "siswa_select" on public.siswa;
-create policy "siswa_select" on public.siswa for select to authenticated using (public.is_staff());
+create policy "siswa_select" on public.siswa for select to authenticated
+  using (public.is_staff() and public.boleh_akses_kelompok(kelompok));
 drop policy if exists "siswa_insert" on public.siswa;
-create policy "siswa_insert" on public.siswa for insert to authenticated with check (public.is_staff());
+create policy "siswa_insert" on public.siswa for insert to authenticated
+  with check (public.is_staff() and public.boleh_akses_kelompok(kelompok));
 drop policy if exists "siswa_update" on public.siswa;
 create policy "siswa_update" on public.siswa for update to authenticated
-  using (public.is_staff()) with check (public.is_staff());
+  using (public.is_staff() and public.boleh_akses_kelompok(kelompok))
+  with check (public.is_staff() and public.boleh_akses_kelompok(kelompok));
 drop policy if exists "siswa_delete" on public.siswa;
 create policy "siswa_delete" on public.siswa for delete to authenticated using (public.is_admin());
 
 -- Pembayaran: hanya bisa DIBACA langsung. Menambah lewat fungsi bayar_spp/bayar_tagihan,
 -- membatalkan lewat batal_kwitansi (admin). Petugas tidak bisa ubah/hapus.
 drop policy if exists "spp_select" on public.pembayaran_spp;
-create policy "spp_select" on public.pembayaran_spp for select to authenticated using (public.is_staff());
+create policy "spp_select" on public.pembayaran_spp for select to authenticated
+  using (public.is_staff() and public.boleh_akses_siswa(siswa_id));
 drop policy if exists "lain_select" on public.pembayaran_lain;
-create policy "lain_select" on public.pembayaran_lain for select to authenticated using (public.is_staff());
+create policy "lain_select" on public.pembayaran_lain for select to authenticated
+  using (public.is_staff() and public.boleh_akses_siswa(siswa_id));
 
 drop policy if exists "tagihan_select" on public.tagihan_lain;
-create policy "tagihan_select" on public.tagihan_lain for select to authenticated using (public.is_staff());
+create policy "tagihan_select" on public.tagihan_lain for select to authenticated
+  using (public.is_staff() and public.boleh_akses_siswa(siswa_id));
 drop policy if exists "tagihan_insert" on public.tagihan_lain;
 create policy "tagihan_insert" on public.tagihan_lain for insert to authenticated with check (public.is_admin());
 drop policy if exists "tagihan_update" on public.tagihan_lain;
@@ -911,7 +1042,7 @@ revoke all on public.migrasi from authenticated;
 grant select, insert, update, delete on
   public.profil, public.pengaturan, public.siswa, public.pembayaran_spp,
   public.tagihan_lain, public.pembayaran_lain, public.log_aktivitas,
-  public.jenis_biaya, public.tarif_spp to authenticated;
+  public.jenis_biaya, public.tarif_spp, public.lembaga to authenticated;
 revoke all on public.detak from anon, authenticated;
 grant select on public.detak to authenticated;
 grant select on public.v_status_spp_semester, public.v_rekap_tagihan_lain to authenticated;
@@ -921,13 +1052,15 @@ grant execute on function
   public.is_staff(), public.is_admin(), public.hari_ini(), public.tahun_ajaran_dari(int,int),
   public.bayar_spp(uuid,jsonb,date,text), public.bayar_tagihan(uuid,int,date,text),
   public.bayar_tagihan_banyak(jsonb,date,text),
-  public.buat_tagihan(uuid,text,text,int), public.terapkan_biaya(text,text,text),
+  public.buat_tagihan(uuid,text,text,int), public.terapkan_biaya(text,text,text,text),
+  public.lembaga_dari_kelompok(text), public.lembaga_saya(), public.boleh_akses_kelompok(text), public.boleh_akses_siswa(uuid),
+  public.nominal_biaya(text,text), public.atur_lembaga_akun(uuid,text),
   public.batal_kwitansi(text,text), public.naik_tahun_ajaran(), public.ganti_qr(uuid),
   public.daftar_akun(), public.buat_akun(text,text,text,text), public.reset_sandi_akun(uuid,text),
   public.atur_status_akun(uuid,boolean), public.hapus_akun(uuid), public.hapus_data(text,text,text)
 to authenticated;
 -- Fungsi internal: hanya dipakai dari dalam fungsi lain
-revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date) from authenticated;
+revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date, text) from authenticated;
 grant execute on function public.nominal_spp_bulan(public.siswa, int, int) to authenticated;
 -- ping boleh dipanggil tanpa login (oleh jadwal GitHub Actions memakai anon/publishable key)
 grant execute on function public.ping() to anon, authenticated;

@@ -1,6 +1,8 @@
 import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif, getDetak } from '../lib/db.js';
 import { pasangKelolaAkun } from './akun.js';
 import { pasangJenisBiaya } from './jenis-biaya.js';
+import { pasangLembaga } from './lembaga-admin.js';
+import { multiLembaga, namaLembaga } from '../lib/lembaga.js';
 import { PENGINGAT_BAWAAN, KODE_ISIAN, isiPengingat } from '../lib/pengingat.js';
 import { state, isAdmin } from '../lib/state.js';
 import { segarkanLayout, muatJenisBiaya } from '../app.js';
@@ -40,7 +42,8 @@ export async function render(el) {
   <div class="card mt" id="tarif-spp"></div>
   <div class="card mt" id="jenis-biaya"></div>` : `
   <form class="card mt" id="f-lembaga">
-    <h2>Data Lembaga (Kop Surat)</h2>
+    <h2>${multiLembaga() ? 'Identitas Umum / Yayasan (kop laporan gabungan)' : 'Data Lembaga (Kop Surat)'}</h2>
+    ${multiLembaga() ? '<p class="small muted" style="margin-top:0">Dipakai untuk laporan <b>Semua lembaga</b>, halaman login, dan sebagai isian bawaan bagi kolom lembaga yang dikosongkan. Kop masing-masing lembaga diatur di kartu <b>Lembaga / Unit</b>.</p>' : ''}
     <div class="form-grid">
       <div class="field" style="grid-column:1/-1"><label>Nama Lembaga (baris 1 kop)</label><input name="nama_lembaga" value="${h(p.nama_lembaga)}" required /></div>
       <div class="field"><label>Nama Singkat</label><input name="nama_singkat" value="${h(p.nama_singkat)}" required /></div>
@@ -51,7 +54,9 @@ export async function render(el) {
       <div class="field"><label>Email</label><input name="email" type="email" value="${h(p.email)}" required /></div>
       <div class="field"><label>Kode Sekolah (untuk NIS & kwitansi)</label><input name="kode_sekolah" value="${h(p.kode_sekolah || 'SKL')}" required pattern="[A-Za-z0-9]{2,8}" maxlength="8" style="text-transform:uppercase" />
         <div class="hint">2–8 huruf/angka, mis. <b>${h(p.kode_sekolah || 'SKL')}</b> → NIS ${h(p.kode_sekolah || 'SKL')}-2026-001, kwitansi KW/${h(p.kode_sekolah || 'SKL')}/2026/12/0001. Mengubahnya hanya berlaku untuk nomor baru.</div></div>
-      <div class="field"><label>Nama Kepala Sekolah</label><input name="kepala_sekolah" value="${h(p.kepala_sekolah)}" placeholder="untuk tanda tangan laporan" /></div>
+      <div class="field"><label>Jabatan penanda tangan</label><input name="jabatan_kepala" value="${h(p.jabatan_kepala || 'Kepala')}" placeholder="Kepala / Ketua" />
+        <div class="hint">Tertulis di tanda tangan: "<i>${h(p.jabatan_kepala || 'Kepala')} ${h(p.nama_singkat)}</i>". Untuk yayasan bisa diisi <b>Ketua</b>.</div></div>
+      <div class="field"><label>Nama Kepala Sekolah / Pimpinan</label><input name="kepala_sekolah" value="${h(p.kepala_sekolah)}" placeholder="untuk tanda tangan laporan" /></div>
       <div class="field"><label>Nama Bendahara</label><input name="bendahara" value="${h(p.bendahara)}" placeholder="untuk kartu & laporan" /></div>
     </div>
     <button class="btn">💾 Simpan Data Lembaga</button>
@@ -72,6 +77,8 @@ export async function render(el) {
     <div class="hint mb">Perubahan nominal SPP berlaku untuk pembayaran berikutnya; pembayaran yang sudah tercatat tidak berubah.</div>
     <button class="btn">💾 Simpan</button>
   </form>
+
+  <div class="card mt" id="lembaga-unit"></div>
 
   <div class="card mt" id="tarif-spp"></div>
 
@@ -150,9 +157,11 @@ export async function render(el) {
     if (!/^[A-Z0-9]{2,8}$/.test(kode)) throw new Error('Kode sekolah harus 2–8 huruf/angka tanpa spasi.');
     const data = { ...d, kepala_sekolah: d.kepala_sekolah || '', bendahara: d.bendahara || '', kode_sekolah: kode };
     if (!('kode_sekolah' in p)) delete data.kode_sekolah; // database lama yang belum diperbarui
+    if (!('jabatan_kepala' in p)) delete data.jabatan_kepala; else data.jabatan_kepala = data.jabatan_kepala || 'Kepala';
     return data;
   });
   pasangLogoTema(el.querySelector('#logo-tema'), p);
+  pasangLembaga(el.querySelector('#lembaga-unit'));
   simpan(el.querySelector('#f-biaya'), (d) => {
     const kel = String(d.daftar_kelompok || '').split(',').map((x) => x.trim()).filter(Boolean);
     if (!kel.length) throw new Error('Minimal satu kelompok.');
@@ -254,25 +263,31 @@ export async function render(el) {
 }
 
 /** Editor tarif SPP per semester (tahun ajaran aktif & berikutnya) */
-function pasangTarif(box, p, admin) {
+function pasangTarif(box, p, admin, lembaga = '') {
   const daftarTA = [p.tahun_ajaran_aktif, taSesudah(p.tahun_ajaran_aktif)];
-  const lainnya = [...new Set(state.tarif.map((t) => t.tahun_ajaran))].filter((t) => !daftarTA.includes(t)).sort().reverse();
+  const lainnya = [...new Set(state.tarif.filter((t) => (t.lembaga || '') === lembaga).map((t) => t.tahun_ajaran))].filter((t) => !daftarTA.includes(t)).sort().reverse();
+  const l = lembaga ? (state.lembaga || []).find((x) => x.kode === lembaga) : null;
+  // nominal bila tarif semester kosong: SPP standar lembaga -> tarif umum -> SPP standar umum
+  const cadangan = (ta, sm) => (l && l.nominal_spp !== null && l.nominal_spp !== undefined ? l.nominal_spp : (lembaga ? tarifSemester(ta, sm) : null) ?? p.nominal_spp);
+  const ketCadangan = l ? (l.nominal_spp !== null && l.nominal_spp !== undefined ? `SPP standar ${l.nama_singkat}` : 'tarif umum') : 'SPP standar';
   const sel = (ta, sm) => {
-    const v = tarifSemester(ta, sm);
+    const v = tarifSemester(ta, sm, lembaga);
     return admin
-      ? `<input type="number" min="0" step="1" inputmode="numeric" data-ta="${ta}" data-sm="${sm}" value="${v ?? ''}" placeholder="Standar ${rupiah(p.nominal_spp)}" style="max-width:190px" />`
-      : `<b>${rupiah(v ?? p.nominal_spp)}</b>${v === null ? ' <span class="small muted">(standar)</span>' : ''}`;
+      ? `<input type="number" min="0" step="1" inputmode="numeric" data-ta="${ta}" data-sm="${sm}" value="${v ?? ''}" placeholder="${h(ketCadangan)} ${rupiah(cadangan(ta, sm))}" style="max-width:210px" />`
+      : `<b>${rupiah(v ?? cadangan(ta, sm))}</b>${v === null ? ` <span class="small muted">(${h(ketCadangan)})</span>` : ''}`;
   };
   box.innerHTML = `
-    <h2>SPP per Semester</h2>
-    <p class="small muted">Atur nominal SPP berbeda untuk tiap semester. Kosongkan untuk memakai SPP standar (${rupiah(p.nominal_spp)}). Siswa dengan keringanan tetap memakai nominal khususnya. Pembayaran yang sudah tercatat tidak berubah.</p>
+    <div class="row between"><h2>SPP per Semester</h2>
+      ${multiLembaga() ? `<select id="tarif-lembaga" style="width:auto"><option value="">Umum (semua lembaga)</option>${state.lembaga.map((x) => `<option value="${h(x.kode)}" ${x.kode === lembaga ? 'selected' : ''}>Khusus ${h(x.nama_singkat)}</option>`).join('')}</select>` : ''}</div>
+    <p class="small muted">Atur nominal SPP berbeda untuk tiap semester${l ? ` khusus <b>${h(l.nama_singkat)}</b>` : ''}. Kosongkan untuk memakai ${h(ketCadangan)}.${multiLembaga() && !lembaga ? ' Tarif umum berlaku untuk lembaga yang tidak punya SPP standar atau tarif semester sendiri.' : ''} Siswa dengan keringanan tetap memakai nominal khususnya. Pembayaran yang sudah tercatat tidak berubah.</p>
     <div class="table-wrap"><table class="tbl">
       <thead><tr><th>Tahun Ajaran</th><th>${labelSemester(1)}<div class="small muted" style="font-weight:600">Juli–Desember</div></th><th>${labelSemester(2)}<div class="small muted" style="font-weight:600">Januari–Juni</div></th></tr></thead>
       <tbody>
         ${daftarTA.map((ta) => `<tr><td><b>${h(ta)}</b>${ta === p.tahun_ajaran_aktif ? ' <span class="badge biru">aktif</span>' : ''}</td><td>${sel(ta, 1)}</td><td>${sel(ta, 2)}</td></tr>`).join('')}
-        ${lainnya.map((ta) => `<tr class="muted"><td>${h(ta)}</td><td>${rupiah(tarifSemester(ta, 1) ?? p.nominal_spp)}</td><td>${rupiah(tarifSemester(ta, 2) ?? p.nominal_spp)}</td></tr>`).join('')}
+        ${lainnya.map((ta) => `<tr class="muted"><td>${h(ta)}</td><td>${rupiah(tarifSemester(ta, 1, lembaga) ?? cadangan(ta, 1))}</td><td>${rupiah(tarifSemester(ta, 2, lembaga) ?? cadangan(ta, 2))}</td></tr>`).join('')}
       </tbody></table></div>
     ${admin ? '<button class="btn mt" id="b-tarif">💾 Simpan SPP per Semester</button>' : ''}`;
+  box.querySelector('#tarif-lembaga')?.addEventListener('change', (e) => pasangTarif(box, p, admin, e.target.value));
   box.querySelector('#b-tarif')?.addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
     try {
       let n = 0;
@@ -280,11 +295,11 @@ function pasangTarif(box, p, admin) {
         const ta = inp.dataset.ta; const sm = Number(inp.dataset.sm);
         const baru = inp.value.trim() === '' ? null : parseInt(inp.value, 10);
         if (baru !== null && !(baru >= 0)) throw new Error('Nominal SPP tidak valid.');
-        if (baru !== tarifSemester(ta, sm)) { await simpanTarif(ta, sm, baru); n++; }
+        if (baru !== tarifSemester(ta, sm, lembaga)) { await simpanTarif(ta, sm, baru, lembaga); n++; }
       }
       await muatJenisBiaya();
-      sukses(n ? 'SPP per semester disimpan.' : 'Tidak ada perubahan.');
-      pasangTarif(box, p, admin);
+      sukses(n ? `SPP per semester${l ? ' ' + l.nama_singkat : ''} disimpan.` : 'Tidak ada perubahan.');
+      pasangTarif(box, p, admin, lembaga);
     } catch (err) { gagal(err); }
   }));
 }
