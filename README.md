@@ -113,7 +113,7 @@ Admin membuka kwitansi atau Detail Siswa → **Batal**, lalu mengisi alasannya. 
 
 **Satu yayasan dengan beberapa lembaga (misalnya TK dan KB)?**
 Cukup satu aplikasi dan satu database. Login sebagai admin → Pengaturan:
-1. **SPP Standar & Tahun Ajaran → Daftar Kelompok**: tulis semua kelompok berurutan dari yang terendah, misalnya `KB, TK A, TK B`. Saat naik tahun ajaran, anak KB otomatis naik ke TK A.
+1. **Kelompok & Tingkat**: daftarkan semua kelompok beserta tingkatnya, misalnya *KB* tingkat 1, *TK A* tingkat 2, *TK B* tingkat 3 (centang **Lulus di sini**). Saat naik tahun ajaran, anak KB otomatis naik ke TK A.
 2. **Identitas Umum / Yayasan**: isi nama & alamat yayasan, jabatan penanda tangan (misalnya *Ketua*). Dipakai untuk laporan gabungan.
 3. **Lembaga / Unit → ➕ Tambah Lembaga**: buat lembaga **KB** (kelompok *KB*) dan **TK** (kelompok *TK A, TK B*). Setiap lembaga punya kop, kepala, bendahara, logo, kode NIS/kwitansi, dan SPP standar sendiri. Kolom yang dikosongkan mengikuti identitas umum.
 4. Pilihan **Nomor NIS & kwitansi terpisah per lembaga** (mis. `KB-2026-001`, `KW/TK/2026/12/0001`) bisa dimatikan agar semua memakai satu urutan.
@@ -122,6 +122,12 @@ Cukup satu aplikasi dan satu database. Login sebagai admin → Pengaturan:
 7. **Pengguna Aplikasi → Akses Lembaga**: petugas bisa dibatasi ke satu lembaga; ia hanya melihat dan mencatat pembayaran siswa lembaga itu (dijaga juga di database).
 
 Hasilnya: kwitansi, kartu SPP, dan surat tagihan otomatis memakai kop lembaga anak masing-masing. Di **Laporan**, pilih **Lembaga**: satu lembaga (kop & tanda tangan lembaga itu) atau **Semua lembaga** (kop yayasan + tabel **Ringkasan per Lembaga** dan total keseluruhan, juga di Excel). Beranda menampilkan ringkasan per lembaga. Sekolah dengan satu lembaga tidak perlu mengisi apa pun di kartu Lembaga / Unit.
+
+**Ada dua kelas setara dalam satu tingkat (misalnya TK B1 dan TK B2)?**
+Pengaturan → **Kelompok & Tingkat**: beri keduanya **tingkat yang sama** dan centang **Lulus di sini** jika itu tingkat akhir. Tabel ini juga untuk menambah, menghapus, dan mengganti nama kelompok; saat nama diganti, semua siswanya ikut pindah otomatis. Kelompok yang masih punya siswa aktif tidak bisa dihapus. Saat Naik Tahun Ajaran:
+- B1 dan B2 sama-sama **lulus**;
+- anak dari tingkat sebelumnya masuk ke kelompok **pertama** di tingkat berikutnya, lalu sebagian bisa dipindahkan ke kelas setara lewat Data Siswa → centang → **Pindahkan ke kelompok**;
+- kelompok di lembaga yang anaknya tidak lanjut (mis. PAUD yang lulus) cukup dicentang **Lulus di sini**.
 
 **Mengganti logo, nama sekolah, atau warna tema?**
 Login sebagai admin → Pengaturan:

@@ -398,3 +398,12 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .tema-contoh .tc-main { flex: 1; padding: .6rem; font-size: .8rem; }
 .tema-contoh .tc-main b { display: block; margin-bottom: .4rem; }
 .tema-contoh .tc-btn { display: inline-block; padding: .3rem .7rem; border-radius: 8px; color: #fff; font-weight: 700; margin-right: .3rem; }
+
+/* ---------- Kelompok & tingkat ---------- */
+#kt-tabel input:not([type=checkbox]), #kt-tabel select { width: 100%; }
+#kt-tabel input[type=checkbox] { width: 20px; height: 20px; }
+.alur-tingkat { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .4rem; }
+.alur-langkah { background: var(--biru-muda); border-radius: 10px; padding: .3rem .6rem; font-size: .85rem; line-height: 1.25; }
+.alur-langkah small { display: block; color: var(--abu, #6B7280); font-size: .7rem; }
+.alur-langkah.lulus { background: var(--hijau-muda, #E5F4EA); font-weight: 700; }
+.alur-panah { color: var(--biru); font-weight: 700; }

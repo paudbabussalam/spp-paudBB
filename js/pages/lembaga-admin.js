@@ -74,7 +74,7 @@ function formLembaga(l) {
       </div>
       <div class="field"><label class="req">Kelompok milik lembaga ini</label>
         <div class="row" style="gap:.3rem 1rem">${p.daftar_kelompok.map((k) => `<label class="check" style="margin:0"><input type="checkbox" name="kel" value="${h(k)}" ${(l?.kelompok || []).includes(k) ? 'checked' : ''} ${milikLain.has(k) ? 'disabled' : ''} /> <span>${h(k)}${milikLain.has(k) ? ` <span class="small muted">(${h(milikLain.get(k))})</span>` : ''}</span></label>`).join('')}</div>
-        <div class="hint">Daftar kelompok diatur di <b>SPP Standar & Tahun Ajaran → Daftar Kelompok</b> (urut dari terendah, mis. <i>KB, TK A, TK B</i>), sehingga saat naik tahun ajaran anak KB naik ke TK A.</div></div>
+        <div class="hint">Nama kelompok & tingkatnya diatur di kartu <b>Kelompok & Tingkat</b> (mis. <i>KB</i> tingkat 1, <i>TK A</i> tingkat 2, <i>TK B1</i> & <i>TK B2</i> tingkat 3), sehingga saat naik tahun ajaran anak KB naik ke TK A.</div></div>
       <div class="row" style="align-items:center">
         <img class="logo-pratinjau" id="lb-logo" alt="Logo" style="width:64px;height:64px" />
         <label class="btn garis kecil" style="cursor:pointer">📁 Logo khusus lembaga (opsional)<input type="file" accept="image/*" id="lb-file" hidden /></label>

@@ -1,5 +1,5 @@
 // Aplikasi utama: autentikasi, layout, router (hash)
-import { sb, configOK, getProfil, getPengaturan, pesanError, daftarJenisBiaya, daftarTarif, daftarLembaga } from './lib/db.js';
+import { sb, configOK, getProfil, getPengaturan, pesanError, daftarJenisBiaya, daftarTarif, daftarLembaga, daftarKelompok } from './lib/db.js';
 import { state, isAdmin } from './lib/state.js';
 import { h } from './lib/format.js';
 import { logoSrc, terapkanIdentitas, identitasBelumDiisi } from './lib/tema.js';
@@ -132,6 +132,7 @@ export async function muatJenisBiaya() {
     const [jb, tarif] = await Promise.all([daftarJenisBiaya(), daftarTarif()]);
     state.jenisBiaya = jb; state.tarif = tarif; state.dbPerluUpdate = false;
     try { state.lembaga = await daftarLembaga(); } catch (e) { state.lembaga = []; state.dbPerluUpdate = true; }
+    try { state.kelompok = await daftarKelompok(); } catch (e) { state.kelompok = null; state.dbPerluUpdate = true; }
   } catch (e) {
     console.warn('Jenis biaya belum tersedia:', e.message);
     state.jenisBiaya = []; state.tarif = []; state.lembaga = []; state.dbPerluUpdate = true;

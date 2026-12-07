@@ -291,6 +291,114 @@ $$;
 
 create table if not exists public.migrasi (kode text primary key, waktu timestamptz not null default now());
 
+-- ---------------------------------------------------------------------
+-- KELOMPOK & TINGKAT
+-- Kelompok setara (mis. TK B1 & TK B2) memakai tingkat yang sama.
+-- "lulus" = tingkat akhir: siswanya lulus saat naik tahun ajaran.
+-- pengaturan.daftar_kelompok tetap ada (urut tingkat) dan disinkronkan otomatis.
+-- ---------------------------------------------------------------------
+create table if not exists public.kelompok (
+  nama        text primary key check (length(trim(nama)) > 0),
+  tingkat     int  not null default 1 check (tingkat between 1 and 99),
+  lulus       boolean not null default false,
+  urutan      int  not null default 0,
+  created_at  timestamptz not null default now()
+);
+do $$
+begin
+  if not exists (select 1 from public.migrasi where kode = 'kelompok-v1') then
+    insert into public.kelompok (nama, tingkat, lulus, urutan)
+    select trim(u.k), u.i, u.i = cardinality(p.daftar_kelompok), u.i
+    from public.pengaturan p, unnest(p.daftar_kelompok) with ordinality as u(k, i)
+    where p.id = 1 and trim(u.k) <> ''
+    on conflict (nama) do nothing;
+    insert into public.migrasi (kode) values ('kelompok-v1');
+  end if;
+end $$;
+
+create or replace function public.sinkron_daftar_kelompok() returns void
+language sql security definer set search_path = public as $$
+  update public.pengaturan
+     set daftar_kelompok = coalesce((select array_agg(nama order by tingkat, urutan, nama) from public.kelompok), daftar_kelompok),
+         updated_at = now()
+   where id = 1;
+$$;
+
+-- Simpan seluruh daftar kelompok sekaligus.
+-- p_data: [{nama, nama_lama?, tingkat, lulus, lembaga?}] (urutan array = urutan tampil)
+-- Ganti nama -> siswa, lembaga & jenis biaya ikut pindah. Hapus -> ditolak jika masih ada siswa aktif.
+create or replace function public.simpan_kelompok(p_data jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  el       jsonb;
+  v_nama   text;
+  v_names  text[] := '{}';
+  v_lama   text[] := '{}';
+  v_sisa   text;
+  pakai_lembaga boolean := false;
+begin
+  if not public.is_admin() then raise exception 'Hanya admin.'; end if;
+  if p_data is null or jsonb_typeof(p_data) <> 'array' or jsonb_array_length(p_data) = 0 then
+    raise exception 'Minimal satu kelompok.';
+  end if;
+  for el in select * from jsonb_array_elements(p_data) loop
+    v_nama := trim(coalesce(el->>'nama', ''));
+    if v_nama = '' then raise exception 'Nama kelompok tidak boleh kosong.'; end if;
+    if v_nama like E'\001%' then raise exception 'Nama kelompok tidak valid.'; end if;
+    if v_nama = any(v_names) then raise exception 'Nama kelompok "%" dipakai dua kali.', v_nama; end if;
+    if coalesce((el->>'tingkat')::int, 0) not between 1 and 99 then raise exception 'Tingkat kelompok "%" harus angka 1–99.', v_nama; end if;
+    if el ? 'lembaga' then
+      pakai_lembaga := true;
+      if nullif(el->>'lembaga', '') is not null and not exists (select 1 from public.lembaga where kode = el->>'lembaga') then
+        raise exception 'Lembaga untuk kelompok "%" tidak dikenal.', v_nama;
+      end if;
+    end if;
+    v_names := v_names || v_nama;
+    v_lama  := v_lama || coalesce(nullif(trim(el->>'nama_lama'), ''), v_nama);
+  end loop;
+
+  -- kelompok yang dihapus tidak boleh masih punya siswa aktif
+  select string_agg(k.nama, ', ') into v_sisa
+  from public.kelompok k
+  where not (k.nama = any(v_lama))
+    and exists (select 1 from public.siswa s where s.kelompok = k.nama and s.status = 'aktif');
+  if v_sisa is not null then
+    raise exception 'Kelompok % masih punya siswa aktif. Pindahkan siswanya dulu (Data Siswa → centang → Pindahkan ke kelompok).', v_sisa;
+  end if;
+
+  -- ganti nama (dua tahap agar pertukaran nama A<->B aman)
+  for el in select * from jsonb_array_elements(p_data) loop
+    if nullif(trim(el->>'nama_lama'), '') is not null and trim(el->>'nama_lama') <> trim(el->>'nama') then
+      update public.siswa set kelompok = E'\001' || trim(el->>'nama') where kelompok = trim(el->>'nama_lama');
+      update public.lembaga set kelompok = array_replace(kelompok, trim(el->>'nama_lama'), E'\001' || trim(el->>'nama'));
+      update public.jenis_biaya set kelompok_tujuan = E'\001' || trim(el->>'nama') where kelompok_tujuan = trim(el->>'nama_lama');
+    end if;
+  end loop;
+  update public.siswa set kelompok = substr(kelompok, 2) where kelompok like E'\001%';
+  update public.lembaga set kelompok = array(select case when x like E'\001%' then substr(x, 2) else x end from unnest(kelompok) x);
+  update public.jenis_biaya set kelompok_tujuan = substr(kelompok_tujuan, 2) where kelompok_tujuan like E'\001%';
+
+  delete from public.kelompok where true;
+  insert into public.kelompok (nama, tingkat, lulus, urutan)
+  select trim(e.v->>'nama'), (e.v->>'tingkat')::int, coalesce((e.v->>'lulus')::boolean, false), e.i
+  from jsonb_array_elements(p_data) with ordinality as e(v, i);
+
+  -- keanggotaan lembaga
+  if pakai_lembaga then
+    update public.lembaga l set kelompok = coalesce((
+      select array_agg(trim(e.v->>'nama') order by e.i)
+      from jsonb_array_elements(p_data) with ordinality as e(v, i)
+      where e.v->>'lembaga' = l.kode), '{}');
+  else
+    update public.lembaga set kelompok = array(select x from unnest(kelompok) x where x = any(v_names));
+  end if;
+  update public.jenis_biaya set kelompok_tujuan = null where kelompok_tujuan is not null and not (kelompok_tujuan = any(v_names));
+
+  perform public.sinkron_daftar_kelompok();
+  insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
+  values (auth.uid(), 'KELOMPOK', 'kelompok', array_to_string(v_names, ', '));
+end $$;
+
 -- Migrasi satu kali: uang masuk & seragam lama menjadi jenis biaya + biaya baru
 do $$
 begin
@@ -654,7 +762,7 @@ begin
   return n1 + n2;
 end $$;
 
--- Naik tahun ajaran: kelompok terakhir -> lulus, lainnya naik satu kelompok.
+-- Naik tahun ajaran: kelompok bertanda lulus (tingkat akhir) -> lulus, lainnya naik ke tingkat berikutnya.
 -- Biaya "daftar ulang" otomatis ditagihkan ke siswa yang naik ke kelompok tujuannya.
 create or replace function public.naik_tahun_ajaran()
 returns text
@@ -674,7 +782,24 @@ begin
   select * into p from public.pengaturan where id = 1;
   k := p.daftar_kelompok; n := coalesce(array_length(k,1),0);
   baru := (split_part(p.tahun_ajaran_aktif,'/',1)::int + 1) || '/' || (split_part(p.tahun_ajaran_aktif,'/',2)::int + 1);
-  if n > 0 then
+  if exists (select 1 from public.kelompok) then
+    -- tingkat akhir (lulus) atau tanpa tingkat berikutnya -> lulus
+    update public.siswa s set status = 'lulus'
+    from public.kelompok kk
+    where s.status = 'aktif' and s.kelompok = kk.nama
+      and (kk.lulus or not exists (select 1 from public.kelompok k2 where k2.tingkat > kk.tingkat));
+    -- lainnya naik ke kelompok pertama pada tingkat berikutnya (sekali jalan, tanpa naik dua kali)
+    with peta as (
+      select kk.nama, (select k2.nama from public.kelompok k2 where k2.tingkat > kk.tingkat
+                       order by k2.tingkat, k2.urutan, k2.nama limit 1) as tujuan
+      from public.kelompok kk where not kk.lulus
+    ), u as (
+      update public.siswa s set kelompok = peta.tujuan
+      from peta where s.status = 'aktif' and s.kelompok = peta.nama and peta.tujuan is not null
+      returning s.id
+    )
+    select coalesce(array_agg(id), '{}') into naik from u;
+  elsif n > 0 then
     update public.siswa set status = 'lulus' where status = 'aktif' and kelompok = k[n];
     for i in reverse n-1 .. 1 loop
       with u as (update public.siswa set kelompok = k[i+1] where status = 'aktif' and kelompok = k[i] returning id)
@@ -965,6 +1090,9 @@ alter table public.log_aktivitas   enable row level security;
 alter table public.jenis_biaya     enable row level security;
 alter table public.tarif_spp       enable row level security;
 alter table public.lembaga         enable row level security;
+alter table public.kelompok        enable row level security;
+drop policy if exists "kelompok_select" on public.kelompok;
+create policy "kelompok_select" on public.kelompok for select to authenticated using (public.is_staff());
 drop policy if exists "lembaga_select" on public.lembaga;
 create policy "lembaga_select" on public.lembaga for select to authenticated using (public.is_staff());
 drop policy if exists "lembaga_tulis" on public.lembaga;
@@ -1043,6 +1171,7 @@ grant select, insert, update, delete on
   public.profil, public.pengaturan, public.siswa, public.pembayaran_spp,
   public.tagihan_lain, public.pembayaran_lain, public.log_aktivitas,
   public.jenis_biaya, public.tarif_spp, public.lembaga to authenticated;
+grant select on public.kelompok to authenticated;
 revoke all on public.detak from anon, authenticated;
 grant select on public.detak to authenticated;
 grant select on public.v_status_spp_semester, public.v_rekap_tagihan_lain to authenticated;
@@ -1054,7 +1183,7 @@ grant execute on function
   public.bayar_tagihan_banyak(jsonb,date,text),
   public.buat_tagihan(uuid,text,text,int), public.terapkan_biaya(text,text,text,text),
   public.lembaga_dari_kelompok(text), public.lembaga_saya(), public.boleh_akses_kelompok(text), public.boleh_akses_siswa(uuid),
-  public.nominal_biaya(text,text), public.atur_lembaga_akun(uuid,text),
+  public.nominal_biaya(text,text), public.atur_lembaga_akun(uuid,text), public.simpan_kelompok(jsonb),
   public.batal_kwitansi(text,text), public.naik_tahun_ajaran(), public.ganti_qr(uuid),
   public.daftar_akun(), public.buat_akun(text,text,text,text), public.reset_sandi_akun(uuid,text),
   public.atur_status_akun(uuid,boolean), public.hapus_akun(uuid), public.hapus_data(text,text,text)
