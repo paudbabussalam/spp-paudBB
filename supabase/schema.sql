@@ -378,12 +378,12 @@ begin
   for el in select * from jsonb_array_elements(p_data) loop
     if nullif(trim(el->>'nama_lama'), '') is not null and trim(el->>'nama_lama') <> trim(el->>'nama') then
       update public.siswa set kelompok = E'\001' || trim(el->>'nama') where kelompok = trim(el->>'nama_lama');
-      update public.lembaga set kelompok = array_replace(kelompok, trim(el->>'nama_lama'), E'\001' || trim(el->>'nama'));
+      update public.lembaga set kelompok = array_replace(kelompok, trim(el->>'nama_lama'), E'\001' || trim(el->>'nama')) where trim(el->>'nama_lama') = any(kelompok);
       update public.jenis_biaya set kelompok_tujuan = E'\001' || trim(el->>'nama') where kelompok_tujuan = trim(el->>'nama_lama');
     end if;
   end loop;
   update public.siswa set kelompok = substr(kelompok, 2) where kelompok like E'\001%';
-  update public.lembaga set kelompok = array(select case when x like E'\001%' then substr(x, 2) else x end from unnest(kelompok) x);
+  update public.lembaga set kelompok = array(select case when x like E'\001%' then substr(x, 2) else x end from unnest(kelompok) x) where true;
   update public.jenis_biaya set kelompok_tujuan = substr(kelompok_tujuan, 2) where kelompok_tujuan like E'\001%';
 
   delete from public.kelompok where true;
@@ -396,9 +396,9 @@ begin
     update public.lembaga l set kelompok = coalesce((
       select array_agg(trim(e.v->>'nama') order by e.i)
       from jsonb_array_elements(p_data) with ordinality as e(v, i)
-      where e.v->>'lembaga' = l.kode), '{}');
+      where e.v->>'lembaga' = l.kode), '{}') where true;
   else
-    update public.lembaga set kelompok = array(select x from unnest(kelompok) x where x = any(v_names));
+    update public.lembaga set kelompok = array(select x from unnest(kelompok) x where x = any(v_names)) where true;
   end if;
   update public.jenis_biaya set kelompok_tujuan = null where kelompok_tujuan is not null and not (kelompok_tujuan = any(v_names));
 
