@@ -307,10 +307,18 @@ create table if not exists public.kelompok (
 do $$
 begin
   if not exists (select 1 from public.migrasi where kode = 'kelompok-v1') then
+    -- tingkat awal mengikuti urutan; nama yang hanya beda angka setelah huruf (TK B1, TK B2) dianggap setara.
+    -- "Kelas 1", "Kelas 2" (angka setelah spasi) tetap tingkat berbeda.
+    with d as (
+      select trim(u.k) as nama, u.i, regexp_replace(trim(u.k), '([A-Za-z])[0-9]+$', '\1') as dasar
+      from public.pengaturan p, unnest(p.daftar_kelompok) with ordinality as u(k, i)
+      where p.id = 1 and trim(u.k) <> ''
+    ), g as (
+      select dasar, dense_rank() over (order by min(i)) as tingkat from d group by dasar
+    )
     insert into public.kelompok (nama, tingkat, lulus, urutan)
-    select trim(u.k), u.i, u.i = cardinality(p.daftar_kelompok), u.i
-    from public.pengaturan p, unnest(p.daftar_kelompok) with ordinality as u(k, i)
-    where p.id = 1 and trim(u.k) <> ''
+    select d.nama, g.tingkat, g.tingkat = (select max(tingkat) from g), d.i
+    from d join g using (dasar)
     on conflict (nama) do nothing;
     insert into public.migrasi (kode) values ('kelompok-v1');
   end if;
