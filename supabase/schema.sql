@@ -131,6 +131,7 @@ create table if not exists public.pembayaran_lain (
 create index if not exists idx_lain_siswa   on public.pembayaran_lain (siswa_id);
 create index if not exists idx_lain_tanggal on public.pembayaran_lain (tanggal_bayar);
 create index if not exists idx_lain_kw      on public.pembayaran_lain (no_kwitansi);
+create index if not exists idx_lain_tagihan on public.pembayaran_lain (tagihan_id);
 
 create table if not exists public.nomor_urut (
   kunci  text primary key,
@@ -162,7 +163,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 create or replace function public.hari_ini() returns date
-language sql stable as $$ select (now() at time zone 'Asia/Makassar')::date; $$;
+language sql stable set search_path = public as $$ select (now() at time zone 'Asia/Makassar')::date; $$;
 
 create or replace function public.next_nomor(p_kunci text) returns int
 language plpgsql security definer set search_path = public as $$
@@ -192,7 +193,7 @@ begin
 end $$;
 
 create or replace function public.tahun_ajaran_dari(p_bulan int, p_tahun int) returns text
-language sql immutable as $$
+language sql immutable set search_path = public as $$
   select case when p_bulan >= 7 then p_tahun || '/' || (p_tahun + 1)
               else (p_tahun - 1) || '/' || p_tahun end;
 $$;
@@ -1005,8 +1006,8 @@ begin
   perform set_config('app.hapus_massal', '0', true);
   insert into public.log_aktivitas (user_id, aksi, tabel, keterangan)
   values (auth.uid(), 'HAPUS_DATA', p_mode,
-          format('%s siswa, %s pembayaran SPP, %s pembayaran uang masuk/seragam dihapus', n_siswa, n_spp, n_lain));
-  return format('%s siswa, %s pembayaran SPP, %s pembayaran uang masuk/seragam dihapus.', n_siswa, n_spp, n_lain);
+          format('%s siswa, %s pembayaran SPP, %s pembayaran biaya lain dihapus', n_siswa, n_spp, n_lain));
+  return format('%s siswa, %s pembayaran SPP, %s pembayaran biaya lain dihapus.', n_siswa, n_spp, n_lain);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -1198,6 +1199,9 @@ grant execute on function
 to authenticated;
 -- Fungsi internal: hanya dipakai dari dalam fungsi lain
 revoke execute on function public.next_nomor(text), public.buat_no_kwitansi(date, text) from authenticated;
+-- fungsi trigger & internal tidak perlu dipanggil langsung dari aplikasi
+revoke execute on function public.catat_log(), public.handle_new_user(), public.jaga_admin_terakhir(),
+  public.set_nis(), public.sinkron_daftar_kelompok() from public, anon, authenticated;
 grant execute on function public.nominal_spp_bulan(public.siswa, int, int) to authenticated;
 -- ping boleh dipanggil tanpa login (oleh jadwal GitHub Actions memakai anon/publishable key)
 grant execute on function public.ping() to anon, authenticated;

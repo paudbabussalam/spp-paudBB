@@ -1,5 +1,5 @@
 // Pengaturan → Kelompok & Tingkat
-import { simpanKelompok } from '../lib/db.js';
+import { simpanKelompok, samakanKelompok } from '../lib/db.js';
 import { state, isAdmin } from '../lib/state.js';
 import { segarkanLayout } from '../app.js';
 import { h } from '../lib/format.js';
@@ -11,6 +11,8 @@ import { daftarTingkat, alurTingkat, petaNaik } from '../lib/kelompok.js';
  * @param box elemen kartu
  * @param siswa daftar siswa (untuk jumlah siswa aktif per kelompok)
  */
+const norm = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
 export function pasangKelompok(box, siswa = []) {
   const admin = isAdmin();
   const multi = multiLembaga();
@@ -40,7 +42,8 @@ export function pasangKelompok(box, siswa = []) {
           ${admin ? `<td class="right"><button type="button" class="btn kecil polos" data-hapus="${i}" ${b.lama && jumlah(b.lama) ? 'disabled title="Masih ada siswa aktif. Pindahkan siswanya dulu."' : ''}>Hapus</button></td>` : ''}
         </tr>`).join('')}</tbody></table></div>
       ${admin ? '<button type="button" class="btn garis kecil mt" id="kt-tambah">➕ Tambah Kelompok</button>' : ''}
-      ${yatim.length ? `<div class="alert mt">Ada siswa aktif di kelompok yang belum terdaftar: <b>${yatim.map(h).join(', ')}</b>. Tambahkan kelompok dengan nama yang sama persis, atau pindahkan siswanya.</div>` : ''}
+      ${yatim.length ? `<div class="alert mt">Ada siswa aktif di kelompok yang belum terdaftar: <b>${yatim.map(h).join(', ')}</b>. Siswa ini tidak ikut lembaga & tidak ikut naik kelas. Tambahkan kelompok dengan nama yang sama persis, atau pindahkan siswanya.
+        ${admin ? yatim.map((y) => { const cocok = daftarTingkat().find((k) => norm(k.nama) === norm(y)); return cocok ? `<div class="row mt" style="gap:.5rem"><span class="small"><b>${h(y)}</b> (${aktif.filter((x) => x.kelompok === y).length} siswa) → <b>${h(cocok.nama)}</b></span><button type="button" class="btn kecil" data-samakan="${h(y)}" data-ke="${h(cocok.nama)}">Samakan</button></div>` : ''; }).join('') : ''}</div>` : ''}
       <div class="mt"><b class="small">Alur naik kelas:</b>
         <div class="alur-tingkat">${alur.map((a) => `<span class="alur-langkah"><small>Tingkat ${a.tingkat}</small>${a.kelompok.map((k) => `<b>${h(k.nama)}</b>${k.lulus ? ' 🎓' : ''}`).join('<span class="muted"> / </span>')}</span>`).join('<span class="alur-panah">→</span>')}<span class="alur-panah">→</span><span class="alur-langkah lulus">🎓 Lulus</span></div>
       </div>
@@ -51,6 +54,14 @@ export function pasangKelompok(box, siswa = []) {
       ${admin ? '<button type="button" class="btn mt" id="kt-simpan">💾 Simpan Kelompok</button>' : ''}`;
 
     if (!admin) return;
+    box.querySelectorAll('[data-samakan]').forEach((btn) => btn.addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
+      const dari = btn.dataset.samakan; const ke = btn.dataset.ke;
+      try {
+        const n = await samakanKelompok(dari, ke);
+        sukses(`${n} siswa dipindahkan dari "${dari}" ke "${ke}".`);
+        await segarkanLayout();
+      } catch (err) { gagal(err); }
+    })));
     box.querySelectorAll('#kt-tabel tbody tr').forEach((tr) => {
       const b = baris[Number(tr.dataset.i)];
       tr.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener('change', () => {

@@ -198,6 +198,11 @@ export async function daftarKelompok() {
 }
 /** data: [{ nama, nama_lama?, tingkat, lulus, lembaga? }] */
 export const simpanKelompok = (data) => rpc('simpan_kelompok', { p_data: data });
+/** Pindahkan semua siswa dari satu nama kelompok ke nama lain (mis. penulisan huruf besar hasil import) */
+export async function samakanKelompok(dari, ke) {
+  const r = cek(await sb.from('siswa').update({ kelompok: ke }).eq('kelompok', dari).select('id'));
+  return r.length;
+}
 export const aturLembagaAkun = (id, lembaga) => rpc('atur_lembaga_akun', { p_user_id: id, p_lembaga: lembaga || null });
 /** Cari nomor kwitansi lengkap dari nomor urut pendek (mis. 12) pada bulan tertentu */
 export async function cariKwitansiPendek(tahun, bulan, urut) {

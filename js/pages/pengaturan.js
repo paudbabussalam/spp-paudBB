@@ -222,7 +222,7 @@ export async function render(el) {
     const m = modal(`
       <h2 style="color:var(--merah)">${semua ? 'Hapus Semua Siswa & Transaksi' : 'Hapus Semua Transaksi'}</h2>
       <div class="alert merah">Yang akan dihapus permanen:
-        <ul style="margin:.4rem 0 0">${semua ? `<li><b>${nSiswa}</b> data siswa</li>` : ''}<li><b>${data.pembayaran_spp.length}</b> pembayaran SPP</li><li><b>${data.pembayaran_lain.length}</b> pembayaran uang masuk/seragam</li></ul></div>
+        <ul style="margin:.4rem 0 0">${semua ? `<li><b>${nSiswa}</b> data siswa</li>` : ''}<li><b>${data.pembayaran_spp.length}</b> pembayaran SPP</li><li><b>${data.pembayaran_lain.length}</b> pembayaran biaya lain</li></ul></div>
       <form autocomplete="off">
         <div class="field"><label class="req">Ketik <b>HAPUS</b> (huruf besar)</label><input name="konf" autocomplete="off" autocapitalize="characters" /></div>
         <div class="field"><label class="req">Kata sandi login Anda</label><input name="sandi" type="password" autocomplete="current-password" />
@@ -246,6 +246,7 @@ export async function render(el) {
           const hasil = await hapusData(mode, 'HAPUS', f.sandi.value);
           m.tutup();
           sukses('Selesai: ' + hasil);
+          await segarkanLayout();
         } catch (err) { gagal(err); f.sandi.value = ''; cekSiap(); }
       });
     });
