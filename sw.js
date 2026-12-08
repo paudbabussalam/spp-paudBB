@@ -1,7 +1,7 @@
 // Service worker sederhana agar aplikasi bisa dipasang (Install) di komputer/HP.
 // Strategi: selalu ambil versi terbaru dari internet; salinan tersimpan hanya dipakai bila sedang offline.
 // Permintaan ke Supabase & CDN (beda alamat) tidak disentuh.
-const CACHE = 'spp-v1';
+const CACHE = 'spp-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -19,7 +19,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req)
+    // no-cache: selalu cek ke server (murah, pakai ETag) agar pembaruan aplikasi langsung terlihat
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const salinan = res.clone();
