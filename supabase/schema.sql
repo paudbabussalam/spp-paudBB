@@ -1041,6 +1041,40 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- 4d. BACKUP OTOMATIS (dipanggil GitHub Actions .github/workflows/backup-gdrive.yml)
+-- Hanya MEMBACA data. Wajib kunci backup; yang tersimpan di database hanya hash-nya.
+-- Ganti/aktifkan kunci: update public.kunci_backup set hash = crypt('KUNCI-BARU', gen_salt('bf')) where id = 1;
+-- ---------------------------------------------------------------------
+create table if not exists public.kunci_backup (
+  id    int primary key default 1 check (id = 1),
+  hash  text
+);
+drop function if exists public.backup_data(text);
+create or replace function public.backup_data(p_kunci text) returns json
+language plpgsql stable security definer set search_path = public, extensions as $$
+declare h text := (select hash from public.kunci_backup where id = 1);
+begin
+  if h is null or coalesce(length(p_kunci), 0) < 20 or crypt(p_kunci, h) <> h then
+    raise exception 'Kunci backup salah.';
+  end if;
+  return json_build_object(
+    'dibuat',          now(),
+    'pengaturan',      (select coalesce(json_agg(to_json(x)), '[]'::json) from public.pengaturan x),
+    'lembaga',         (select coalesce(json_agg(to_json(x) order by x.urutan, x.kode), '[]'::json) from public.lembaga x),
+    'kelompok',        (select coalesce(json_agg(to_json(x) order by x.tingkat, x.urutan), '[]'::json) from public.kelompok x),
+    'siswa',           (select coalesce(json_agg(to_json(x) order by x.kelompok, x.nama_anak), '[]'::json) from public.siswa x),
+    'pembayaran_spp',  (select coalesce(json_agg(to_json(x) order by x.tanggal_bayar, x.no_kwitansi), '[]'::json) from public.pembayaran_spp x),
+    'tagihan_lain',    (select coalesce(json_agg(to_json(x) order by x.created_at), '[]'::json) from public.tagihan_lain x),
+    'pembayaran_lain', (select coalesce(json_agg(to_json(x) order by x.tanggal_bayar, x.no_kwitansi), '[]'::json) from public.pembayaran_lain x),
+    'jenis_biaya',     (select coalesce(json_agg(to_json(x) order by x.urutan), '[]'::json) from public.jenis_biaya x),
+    'tarif_spp',       (select coalesce(json_agg(to_json(x) order by x.tahun_ajaran, x.semester), '[]'::json) from public.tarif_spp x),
+    'profil',          (select coalesce(json_agg(to_json(x) order by x.created_at), '[]'::json) from public.profil x),
+    'nomor_urut',      (select coalesce(json_agg(to_json(x) order by x.kunci), '[]'::json) from public.nomor_urut x),
+    'log_aktivitas',   (select coalesce(json_agg(to_json(x) order by x.id), '[]'::json) from public.log_aktivitas x
+                          where x.created_at > now() - interval '400 days'));
+end $$;
+
+-- ---------------------------------------------------------------------
 -- 5. VIEW LAPORAN (bisa dibuka di Supabase Table Editor)
 -- ---------------------------------------------------------------------
 
@@ -1108,6 +1142,7 @@ drop policy if exists "lembaga_tulis" on public.lembaga;
 create policy "lembaga_tulis" on public.lembaga for all to authenticated using (public.is_admin()) with check (public.is_admin());
 alter table public.migrasi         enable row level security;
 alter table public.detak           enable row level security;
+alter table public.kunci_backup    enable row level security;
 drop policy if exists "detak_select" on public.detak;
 create policy "detak_select" on public.detak for select to authenticated using (public.is_staff());
 
@@ -1176,6 +1211,7 @@ create policy "log_select" on public.log_aktivitas for select to authenticated u
 revoke all on all tables in schema public from anon;
 revoke all on public.nomor_urut from authenticated;
 revoke all on public.migrasi from authenticated;
+revoke all on public.kunci_backup from anon, authenticated;
 grant select, insert, update, delete on
   public.profil, public.pengaturan, public.siswa, public.pembayaran_spp,
   public.tagihan_lain, public.pembayaran_lain, public.log_aktivitas,
@@ -1206,6 +1242,8 @@ grant execute on function public.nominal_spp_bulan(public.siswa, int, int) to au
 -- ping boleh dipanggil tanpa login (oleh jadwal GitHub Actions memakai anon/publishable key)
 grant execute on function public.ping() to anon, authenticated;
 grant execute on function public.identitas_publik() to anon, authenticated;
+-- backup otomatis: dipanggil tanpa login, dilindungi kunci backup
+grant execute on function public.backup_data(text) to anon;
 
 -- Minta Supabase (PostgREST) langsung mengenali fungsi baru
 notify pgrst, 'reload schema';

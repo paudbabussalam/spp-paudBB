@@ -1,0 +1,43 @@
+name: Backup ke Google Drive
+
+# Backup otomatis seluruh data SPP (Excel + JSON) ke Google Drive setiap Minggu malam.
+# Bisa juga dijalankan manual: tab Actions -> Backup ke Google Drive -> Run workflow.
+# Secrets yang diperlukan (Settings -> Secrets and variables -> Actions):
+#   SUPABASE_URL, SUPABASE_ANON_KEY  (sudah ada, dipakai juga untuk deploy)
+#   BACKUP_KUNCI                     (kunci backup; hash-nya tersimpan di tabel kunci_backup)
+#   GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN  (akses Google Drive)
+# File backup TIDAK disimpan di GitHub (repository publik), hanya di Google Drive.
+
+on:
+  schedule:
+    # Minggu pukul 13:17 UTC (= 21:17 WITA)
+    - cron: '17 13 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-gdrive
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet openpyxl
+      - name: Backup data ke Google Drive
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          BACKUP_KUNCI: ${{ secrets.BACKUP_KUNCI }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          BACKUP_SIMPAN_HARI: '180'
+        run: python scripts/backup_gdrive.py
