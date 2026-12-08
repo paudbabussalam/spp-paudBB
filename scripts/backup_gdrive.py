@@ -203,4 +203,13 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except RuntimeError as e:
+        s = str(e)
+        if 'drive.googleapis.com' in s and ('not been used' in s or 'disabled' in s):
+            gagal('Google Drive API belum diaktifkan. Buka Google Cloud Console -> APIs & Services -> Library -> '
+                  'Google Drive API -> Enable, tunggu beberapa menit, lalu jalankan ulang.')
+        if 'storageQuotaExceeded' in s:
+            gagal('Penyimpanan Google Drive penuh. Kosongkan ruang Drive lalu jalankan ulang.')
+        gagal(f'Backup gagal: {s}')
