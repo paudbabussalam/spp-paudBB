@@ -249,6 +249,13 @@ export async function getDetak() {
   return cek(await sb.from('detak').select('*').eq('id', 1).maybeSingle());
 }
 
+/** Riwayat backup otomatis ke Google Drive (null = fitur belum dipasang di database) */
+export async function riwayatBackup(n = 6) {
+  const { data, error } = await sb.from('riwayat_backup').select('*').order('waktu', { ascending: false }).limit(n);
+  if (error) return null;
+  return data;
+}
+
 export async function logAktivitas(n = 100) {
   return cek(await sb.from('log_aktivitas').select('*').order('created_at', { ascending: false }).limit(n));
 }

@@ -31,7 +31,23 @@ URUTAN = ['siswa', 'pembayaran_spp', 'tagihan_lain', 'pembayaran_lain', 'jenis_b
 
 def gagal(pesan):
     print(f'::error::{pesan}')
+    catat('gagal', pesan)
     sys.exit(1)
+
+
+def catat(status, pesan=None, file=None, ukuran_kb=None, folder=None):
+    """Catat hasil backup ke database (tampil di Pengaturan aplikasi). Tidak menggagalkan backup bila gagal."""
+    url, kunci, kb = (os.environ.get(k, '').strip() for k in ('SUPABASE_URL', 'SUPABASE_ANON_KEY', 'BACKUP_KUNCI'))
+    if not (url and kunci and kb) or os.environ.get('BACKUP_LOKAL') == '1':
+        return
+    try:
+        req = urllib.request.Request(url.rstrip('/') + '/rest/v1/rpc/catat_backup', json.dumps({
+            'p_kunci': kb, 'p_status': status, 'p_pesan': pesan, 'p_file': file,
+            'p_ukuran_kb': ukuran_kb, 'p_folder': folder}).encode(),
+            {'apikey': kunci, 'Authorization': f'Bearer {kunci}', 'Content-Type': 'application/json'}, method='POST')
+        urllib.request.urlopen(req, timeout=60).read()
+    except Exception as e:  # noqa: BLE001
+        print(f'(Catatan riwayat backup tidak tersimpan: {e})')
 
 
 def env(nama, wajib=True):
@@ -168,6 +184,7 @@ def unggah(token, folder, path, mime):
     r = minta('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size',
               badan, {'Authorization': f'Bearer {token}', 'Content-Type': f'multipart/related; boundary={batas}'}, 'POST')
     print(f"Terunggah: {r['name']} ({int(r.get('size', 0)) // 1024} KB)")
+    return int(r.get('size', 0)) // 1024
 
 
 def bersihkan(token, folder, hari):
@@ -196,9 +213,11 @@ def main():
         return
     token = token_drive()
     folder = cari_folder(token, os.environ.get('GDRIVE_FOLDER') or f'Backup SPP {nama}')
-    unggah(token, folder, f_xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    unggah(token, folder, f_json, 'application/json')
+    kb = unggah(token, folder, f_xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    kb += unggah(token, folder, f_json, 'application/json')
     bersihkan(token, folder, int(os.environ.get('BACKUP_SIMPAN_HARI') or 180))
+    jumlah = ', '.join(f'{k.replace("_", " ")} {len(data[k])}' for k in ('siswa', 'pembayaran_spp', 'pembayaran_lain') if isinstance(data.get(k), list))
+    catat('berhasil', jumlah, os.path.basename(f_xlsx), kb, f'https://drive.google.com/drive/folders/{folder}')
     print('Backup selesai ✅')
 
 

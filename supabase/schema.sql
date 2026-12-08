@@ -1074,6 +1074,29 @@ begin
                           where x.created_at > now() - interval '400 days'));
 end $$;
 
+-- Riwayat backup otomatis (ditampilkan di Pengaturan → Backup Data)
+create table if not exists public.riwayat_backup (
+  id         bigserial primary key,
+  waktu      timestamptz not null default now(),
+  status     text not null check (status in ('berhasil','gagal')),
+  pesan      text,
+  file       text,
+  ukuran_kb  int,
+  folder     text
+);
+create or replace function public.catat_backup(p_kunci text, p_status text, p_pesan text default null,
+  p_file text default null, p_ukuran_kb int default null, p_folder text default null) returns void
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare h text := (select hash from public.kunci_backup where id = 1);
+begin
+  if h is null or coalesce(length(p_kunci), 0) < 20 or crypt(p_kunci, h) <> h then
+    raise exception 'Kunci backup salah.';
+  end if;
+  insert into public.riwayat_backup (status, pesan, file, ukuran_kb, folder)
+  values (p_status, left(p_pesan, 500), left(p_file, 300), p_ukuran_kb, left(p_folder, 300));
+  delete from public.riwayat_backup where waktu < now() - interval '400 days';
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 5. VIEW LAPORAN (bisa dibuka di Supabase Table Editor)
 -- ---------------------------------------------------------------------
@@ -1143,6 +1166,9 @@ create policy "lembaga_tulis" on public.lembaga for all to authenticated using (
 alter table public.migrasi         enable row level security;
 alter table public.detak           enable row level security;
 alter table public.kunci_backup    enable row level security;
+alter table public.riwayat_backup  enable row level security;
+drop policy if exists "riwayat_backup_select" on public.riwayat_backup;
+create policy "riwayat_backup_select" on public.riwayat_backup for select to authenticated using (public.is_staff());
 drop policy if exists "detak_select" on public.detak;
 create policy "detak_select" on public.detak for select to authenticated using (public.is_staff());
 
@@ -1212,6 +1238,8 @@ revoke all on all tables in schema public from anon;
 revoke all on public.nomor_urut from authenticated;
 revoke all on public.migrasi from authenticated;
 revoke all on public.kunci_backup from anon, authenticated;
+revoke all on public.riwayat_backup from anon, authenticated;
+grant select on public.riwayat_backup to authenticated;
 grant select, insert, update, delete on
   public.profil, public.pengaturan, public.siswa, public.pembayaran_spp,
   public.tagihan_lain, public.pembayaran_lain, public.log_aktivitas,
@@ -1243,7 +1271,7 @@ grant execute on function public.nominal_spp_bulan(public.siswa, int, int) to au
 grant execute on function public.ping() to anon, authenticated;
 grant execute on function public.identitas_publik() to anon, authenticated;
 -- backup otomatis: dipanggil tanpa login, dilindungi kunci backup
-grant execute on function public.backup_data(text) to anon;
+grant execute on function public.backup_data(text), public.catat_backup(text,text,text,text,int,text) to anon;
 
 -- Minta Supabase (PostgREST) langsung mengenali fungsi baru
 notify pgrst, 'reload schema';

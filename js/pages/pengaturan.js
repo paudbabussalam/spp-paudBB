@@ -1,4 +1,4 @@
-import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif, getDetak, daftarSiswa } from '../lib/db.js';
+import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif, getDetak, daftarSiswa, riwayatBackup } from '../lib/db.js';
 import { pasangKelolaAkun } from './akun.js';
 import { pasangJenisBiaya } from './jenis-biaya.js';
 import { pasangLembaga } from './lembaga-admin.js';
@@ -103,6 +103,7 @@ export async function render(el) {
     <h2>Backup Data</h2>
     <p class="small muted">Simpan salinan seluruh data secara berkala (misalnya setiap akhir bulan).</p>
     <div class="row"><button class="btn garis" id="b-bk-xls">⬇ Backup Excel</button><button class="btn polos" id="b-bk-json">⬇ Backup JSON</button></div>
+    <div id="info-backup" class="mt" hidden></div>
   </div>
 
   <div class="card mt">
@@ -190,6 +191,7 @@ export async function render(el) {
   pasangKelolaAkun(el.querySelector('#kelola-akun'));
   pasangPengingat(el.querySelector('#pesan-pengingat'), p);
   tampilDetak(el.querySelector('#info-detak'));
+  tampilBackup(el.querySelector('#info-backup'));
 
   el.querySelector('#b-bk-xls').addEventListener('click', (e) => denganLoading(e.currentTarget, async () => {
     try { await eksporBanyakSheet(await semuaTabel(), `Backup SPP ${p.nama_singkat} ${hariIni()}`); }
@@ -337,6 +339,46 @@ async function tampilDetak(box) {
   } catch {
     box.innerHTML = '<span class="badge abu">Belum tersedia</span> Jalankan ulang supabase/schema.sql agar fitur ini aktif.';
   }
+}
+
+function waktuWITA(iso) {
+  const w = new Date(iso);
+  const tgl = tglIndo(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Makassar' }).format(w));
+  const jam = w.toLocaleTimeString('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' });
+  return `${tgl} ${jam}`;
+}
+
+/** Status backup otomatis ke Google Drive (hanya tampil bila fitur dipasang) */
+async function tampilBackup(box) {
+  const r = await riwayatBackup();
+  if (!r) return; // database belum punya fitur backup otomatis
+  box.hidden = false;
+  const judul = '<h3 style="margin:.2rem 0 .4rem">☁️ Backup Otomatis ke Google Drive</h3>';
+  if (!r.length) {
+    box.innerHTML = judul + '<p class="small"><span class="badge abu">Belum ada</span> Backup otomatis belum pernah berjalan. Berjalan setiap Minggu 21.17 WITA, atau jalankan manual: GitHub → tab <b>Actions</b> → <b>Backup ke Google Drive</b> → <b>Run workflow</b>.</p>';
+    return;
+  }
+  const ok = r.find((x) => x.status === 'berhasil');
+  const akhir = r[0];
+  const hari = ok ? Math.floor((Date.now() - new Date(ok.waktu).getTime()) / 86400000) : null;
+  let status;
+  if (akhir.status === 'gagal') {
+    status = `<span class="badge merah">Gagal</span> Percobaan terakhir <b>${waktuWITA(akhir.waktu)} WITA</b> gagal: ${h(akhir.pesan || '')}`;
+  } else if (hari > 8) {
+    status = `<span class="badge merah">Perlu dicek</span> Backup terakhir sudah <b>${hari} hari lalu</b>. Buka GitHub → tab Actions → <b>Backup ke Google Drive</b>; jika tertulis "disabled", klik <b>Enable workflow</b>.`;
+  } else {
+    status = `<span class="badge hijau">Berhasil</span> Backup terakhir: <b>${waktuWITA(ok.waktu)} WITA</b> (${hari === 0 ? 'hari ini' : hari + ' hari lalu'}).`;
+  }
+  const folder = (ok || akhir).folder;
+  box.innerHTML = `${judul}
+    <p class="small">${status}${ok && akhir.status === 'gagal' ? `<br/>Backup berhasil terakhir: ${waktuWITA(ok.waktu)} WITA.` : ''}</p>
+    ${folder ? `<p class="small"><a href="${h(folder)}" target="_blank" rel="noopener">📁 Buka folder backup di Google Drive</a></p>` : ''}
+    <div class="table-wrap"><table class="tbl small">
+      <thead><tr><th>Waktu (WITA)</th><th>Status</th><th>Keterangan</th></tr></thead>
+      <tbody>${r.map((x) => `<tr><td>${waktuWITA(x.waktu)}</td>
+        <td><span class="badge ${x.status === 'berhasil' ? 'hijau' : 'merah'}">${x.status === 'berhasil' ? 'Berhasil' : 'Gagal'}</span></td>
+        <td class="small">${x.status === 'berhasil' ? `${h(x.pesan || '')}${x.ukuran_kb ? ` · ${x.ukuran_kb} KB` : ''}` : h(x.pesan || '')}</td></tr>`).join('')}</tbody>
+    </table></div>`;
 }
 
 /** Editor templat pesan pengingat tunggakan WhatsApp (admin) */
