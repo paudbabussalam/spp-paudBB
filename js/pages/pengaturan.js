@@ -3,6 +3,7 @@ import { pasangKelolaAkun } from './akun.js';
 import { pasangJenisBiaya } from './jenis-biaya.js';
 import { pasangLembaga } from './lembaga-admin.js';
 import { pasangKelompok } from './kelompok-admin.js';
+import { tombolPasang, aktifkanPasang } from '../lib/pasang.js';
 import { petaNaik } from '../lib/kelompok.js';
 import { multiLembaga, namaLembaga } from '../lib/lembaga.js';
 import { PENGINGAT_BAWAAN, KODE_ISIAN, isiPengingat } from '../lib/pengingat.js';
@@ -32,7 +33,7 @@ export async function render(el) {
     <h2>Akun Saya</h2>
     <div class="row"><span class="muted">${h(state.session.user.email || '')}</span>
       <button class="btn kecil garis" id="b-pass">🔑 Ganti Kata Sandi</button>
-      <button class="btn kecil oranye" id="b-out">Keluar</button></div>
+      <button class="btn kecil oranye" id="b-out">Keluar</button>${tombolPasang()}</div>
   </div>
 
   ${!admin ? `
@@ -132,6 +133,7 @@ export async function render(el) {
     <div class="row between"><h2>Log Aktivitas</h2><button class="btn kecil polos" id="b-log">Tampilkan 100 terakhir</button></div>
     <div id="log"></div>
   </div>`}`;
+  aktifkanPasang(el);
 
   el.querySelector('#b-out').addEventListener('click', () => document.querySelector('[data-keluar]').click());
   pasangTarif(el.querySelector('#tarif-spp'), p, admin);

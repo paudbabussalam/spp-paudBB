@@ -38,7 +38,7 @@ jobs:
       - name: Siapkan file situs
         run: |
           mkdir _site
-          cp -r index.html config.js assets js _site/
+          cp -r index.html config.js sw.js assets js _site/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v5

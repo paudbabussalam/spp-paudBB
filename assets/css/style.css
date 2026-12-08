@@ -407,3 +407,5 @@ table.doc.kecil th, table.doc.kecil td { padding: 3px 3px; }
 .alur-langkah small { display: block; color: var(--abu, #6B7280); font-size: .7rem; }
 .alur-langkah.lulus { background: var(--hijau-muda, #E5F4EA); font-weight: 700; }
 .alur-panah { color: var(--biru); font-weight: 700; }
+
+[hidden] { display: none !important; }
