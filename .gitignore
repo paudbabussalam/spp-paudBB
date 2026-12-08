@@ -4,3 +4,4 @@ config.js
 Thumbs.db
 node_modules/
 desktop.ini
+__pycache__/
