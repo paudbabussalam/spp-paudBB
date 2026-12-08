@@ -1,8 +1,9 @@
 // Aplikasi utama: autentikasi, layout, router (hash)
-import { sb, configOK, getProfil, getPengaturan, pesanError, daftarJenisBiaya, daftarTarif, daftarLembaga } from './lib/db.js';
+import { sb, configOK, getProfil, getPengaturan, pesanError, daftarJenisBiaya, daftarTarif, daftarLembaga, daftarKelompok } from './lib/db.js';
 import { state, isAdmin } from './lib/state.js';
 import { h } from './lib/format.js';
 import { logoSrc, terapkanIdentitas, identitasBelumDiisi } from './lib/tema.js';
+import { tombolPasang, bannerPasang, aktifkanPasang } from './lib/pasang.js';
 import { gagal, loadingHTML } from './lib/ui.js';
 
 const app = document.getElementById('app');
@@ -59,7 +60,7 @@ function layoutHTML() {
       <div class="user-box">
         <div><b>${h(state.profil.nama)}</b></div>
         <div class="muted" style="color:rgba(255,255,255,.75)">${isAdmin() ? 'Admin' : 'Petugas'} · TA ${h(p.tahun_ajaran_aktif)}</div>
-        <button class="btn kecil oranye" data-keluar>Keluar</button>
+        <div class="row" style="gap:.4rem;margin-top:.4rem"><button class="btn kecil oranye" data-keluar>Keluar</button>${tombolPasang('btn kecil polos')}</div>
       </div>
     </aside>
     <main class="main"><div id="banner-db"></div><div id="main"></div></main>
@@ -93,6 +94,7 @@ async function router() {
   if (!document.getElementById('main')) {
     app.innerHTML = layoutHTML();
     app.querySelectorAll('[data-keluar]').forEach((b) => b.addEventListener('click', keluar));
+    aktifkanPasang(app.querySelector('.sidebar'));
   }
   const { path, query } = parseHash();
   tandaiMenu(path);
@@ -100,7 +102,9 @@ async function router() {
   if (banner) banner.innerHTML = (state.dbPerluUpdate
     ? `<div class="alert merah">⚠️ Database belum diperbarui ke versi terbaru. ${isAdmin() ? 'Jalankan ulang seluruh isi <b>supabase/schema.sql</b> di Supabase → SQL Editor, lalu muat ulang halaman.' : 'Hubungi admin.'}</div>` : '')
     + (isAdmin() && identitasBelumDiisi(state.pengaturan) && path !== '/pengaturan'
-      ? `<div class="alert">👋 Selamat datang! Sebelum mulai, lengkapi <b>identitas sekolah</b> (nama, alamat, logo, kode sekolah) dan pilih warna tema. <a href="#/pengaturan">Buka Pengaturan →</a></div>` : '');
+      ? `<div class="alert">👋 Selamat datang! Sebelum mulai, lengkapi <b>identitas sekolah</b> (nama, alamat, logo, kode sekolah) dan pilih warna tema. <a href="#/pengaturan">Buka Pengaturan →</a></div>` : '')
+    + (path === '/' ? bannerPasang() : '');
+  if (banner) aktifkanPasang(banner);
   const main = document.getElementById('main');
   main.innerHTML = loadingHTML;
   window.scrollTo(0, 0);
@@ -132,6 +136,7 @@ export async function muatJenisBiaya() {
     const [jb, tarif] = await Promise.all([daftarJenisBiaya(), daftarTarif()]);
     state.jenisBiaya = jb; state.tarif = tarif; state.dbPerluUpdate = false;
     try { state.lembaga = await daftarLembaga(); } catch (e) { state.lembaga = []; state.dbPerluUpdate = true; }
+    try { state.kelompok = await daftarKelompok(); } catch (e) { state.kelompok = null; state.dbPerluUpdate = true; }
   } catch (e) {
     console.warn('Jenis biaya belum tersedia:', e.message);
     state.jenisBiaya = []; state.tarif = []; state.lembaga = []; state.dbPerluUpdate = true;

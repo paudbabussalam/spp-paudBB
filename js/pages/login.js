@@ -2,6 +2,7 @@ import { sb, pesanError } from '../lib/db.js';
 import { setelahLogin } from '../app.js';
 import { gagal } from '../lib/ui.js';
 import { h } from '../lib/format.js';
+import { tombolPasang, aktifkanPasang } from '../lib/pasang.js';
 import { bacaCache, logoSrc, identitasPublik, LOGO_BAWAAN } from '../lib/tema.js';
 
 export function render(app) {
@@ -20,8 +21,10 @@ export function render(app) {
         <button class="btn besar penuh" type="submit">Masuk</button>
         <p class="hint center mt">Belum punya akun atau lupa kata sandi? Hubungi admin sekolah.</p>
       </form>
+      <div class="center mt">${tombolPasang()}</div>
     </div>
   </div>`;
+  aktifkanPasang(app);
   // perbarui nama, logo & warna dari database (tanpa menunggu)
   identitasPublik(sb).then((d) => {
     if (!d || !app.querySelector('#lg-nama')) return;

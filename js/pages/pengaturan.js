@@ -1,7 +1,10 @@
-import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif, getDetak } from '../lib/db.js';
+import { sb, simpanPengaturan, daftarProfil, semuaTabel, naikTahunAjaran, logAktivitas, pesanError, hapusData, simpanTarif, getDetak, daftarSiswa } from '../lib/db.js';
 import { pasangKelolaAkun } from './akun.js';
 import { pasangJenisBiaya } from './jenis-biaya.js';
 import { pasangLembaga } from './lembaga-admin.js';
+import { pasangKelompok } from './kelompok-admin.js';
+import { tombolPasang, aktifkanPasang } from '../lib/pasang.js';
+import { petaNaik } from '../lib/kelompok.js';
 import { multiLembaga, namaLembaga } from '../lib/lembaga.js';
 import { PENGINGAT_BAWAAN, KODE_ISIAN, isiPengingat } from '../lib/pengingat.js';
 import { state, isAdmin } from '../lib/state.js';
@@ -30,7 +33,7 @@ export async function render(el) {
     <h2>Akun Saya</h2>
     <div class="row"><span class="muted">${h(state.session.user.email || '')}</span>
       <button class="btn kecil garis" id="b-pass">🔑 Ganti Kata Sandi</button>
-      <button class="btn kecil oranye" id="b-out">Keluar</button></div>
+      <button class="btn kecil oranye" id="b-out">Keluar</button>${tombolPasang()}</div>
   </div>
 
   ${!admin ? `
@@ -70,13 +73,15 @@ export async function render(el) {
       <div class="field"><label>SPP standar per bulan (Rp)</label><input name="nominal_spp" type="number" min="0" step="1" value="${p.nominal_spp}" required />
         <div class="hint">Dipakai jika tarif semester di bawah tidak diisi.</div></div>
       <div class="field"><label>Tahun Ajaran Aktif</label><input name="tahun_ajaran_aktif" value="${h(p.tahun_ajaran_aktif)}" pattern="\\d{4}/\\d{4}" required /></div>
-      <div class="field" style="grid-column:1/-1"><label>Daftar Kelompok (urut dari terendah, pisahkan koma)</label>
+      ${Array.isArray(state.kelompok) ? '' : `<div class="field" style="grid-column:1/-1"><label>Daftar Kelompok (urut dari terendah, pisahkan koma)</label>
         <input name="daftar_kelompok" value="${h(p.daftar_kelompok.join(', '))}" required />
-        <div class="hint">Dipakai untuk naik kelompok: kelompok terakhir dianggap lulus.</div></div>
+        <div class="hint">Dipakai untuk naik kelompok: kelompok terakhir dianggap lulus.</div></div>`}
     </div>
     <div class="hint mb">Perubahan nominal SPP berlaku untuk pembayaran berikutnya; pembayaran yang sudah tercatat tidak berubah.</div>
     <button class="btn">💾 Simpan</button>
   </form>
+
+  <div class="card mt" id="kelompok-tingkat"></div>
 
   <div class="card mt" id="lembaga-unit"></div>
 
@@ -104,8 +109,9 @@ export async function render(el) {
     <h2>Naik Tahun Ajaran</h2>
     <p class="small">Dilakukan sekali di awal tahun ajaran baru (Juli). Proses ini akan:</p>
     <ul class="small"><li>Mengubah tahun ajaran <b>${h(p.tahun_ajaran_aktif)}</b> → <b>${h(taSesudah(p.tahun_ajaran_aktif))}</b></li>
-      <li>Siswa <b>${h(p.daftar_kelompok.at(-1) || '-')}</b> menjadi <b>Lulus</b></li>
-      ${p.daftar_kelompok.slice(0, -1).map((k, i) => `<li>Siswa <b>${h(k)}</b> naik ke <b>${h(p.daftar_kelompok[i + 1])}</b></li>`).join('')}
+      ${petaNaik().map((k) => (k.tujuan
+        ? `<li>Siswa <b>${h(k.nama)}</b> naik ke <b>${h(k.tujuan)}</b>${k.setara.length ? ` <span class="muted">(lalu pindahkan sebagian ke ${k.setara.map(h).join(', ')} lewat Data Siswa)</span>` : ''}</li>`
+        : `<li>Siswa <b>${h(k.nama)}</b> menjadi <b>Lulus</b></li>`)).join('')}
       ${state.jenisBiaya.filter((j) => j.aktif && j.berlaku === 'daftar_ulang' && j.nominal > 0).map((j) => `<li>Tagihan <b>${h(j.nama)} ${rupiah(j.nominal)}</b> otomatis dibuat untuk siswa yang naik ke <b>${h(j.kelompok_tujuan)}</b></li>`).join('')}</ul>
     <button class="btn merah" id="b-naik">Naik Tahun Ajaran</button>
   </div>
@@ -127,6 +133,7 @@ export async function render(el) {
     <div class="row between"><h2>Log Aktivitas</h2><button class="btn kecil polos" id="b-log">Tampilkan 100 terakhir</button></div>
     <div id="log"></div>
   </div>`}`;
+  aktifkanPasang(el);
 
   el.querySelector('#b-out').addEventListener('click', () => document.querySelector('[data-keluar]').click());
   pasangTarif(el.querySelector('#tarif-spp'), p, admin);
@@ -162,15 +169,21 @@ export async function render(el) {
   });
   pasangLogoTema(el.querySelector('#logo-tema'), p);
   pasangLembaga(el.querySelector('#lembaga-unit'));
+  const boxKel = el.querySelector('#kelompok-tingkat');
+  if (Array.isArray(state.kelompok)) {
+    boxKel.innerHTML = '<p class="muted small">Memuat kelompok…</p>';
+    daftarSiswa().then((sw) => pasangKelompok(boxKel, sw)).catch(() => pasangKelompok(boxKel, []));
+  } else boxKel.remove();
   simpan(el.querySelector('#f-biaya'), (d) => {
+    const lama = !Array.isArray(state.kelompok); // database lama: daftar kelompok masih diketik di sini
     const kel = String(d.daftar_kelompok || '').split(',').map((x) => x.trim()).filter(Boolean);
-    if (!kel.length) throw new Error('Minimal satu kelompok.');
+    if (lama && !kel.length) throw new Error('Minimal satu kelompok.');
     const ta = parseTA(d.tahun_ajaran_aktif);
     if (!/^\d{4}\/\d{4}$/.test(d.tahun_ajaran_aktif || '') || ta.th2 !== ta.th1 + 1) throw new Error('Tahun ajaran harus seperti 2026/2027 (tahun kedua = tahun pertama + 1).');
     return {
       nominal_spp: parseInt(d.nominal_spp, 10) || 0,
       tahun_ajaran_aktif: d.tahun_ajaran_aktif,
-      daftar_kelompok: [...new Set(kel)],
+      ...(lama ? { daftar_kelompok: [...new Set(kel)] } : {}),
     };
   });
 
@@ -211,7 +224,7 @@ export async function render(el) {
     const m = modal(`
       <h2 style="color:var(--merah)">${semua ? 'Hapus Semua Siswa & Transaksi' : 'Hapus Semua Transaksi'}</h2>
       <div class="alert merah">Yang akan dihapus permanen:
-        <ul style="margin:.4rem 0 0">${semua ? `<li><b>${nSiswa}</b> data siswa</li>` : ''}<li><b>${data.pembayaran_spp.length}</b> pembayaran SPP</li><li><b>${data.pembayaran_lain.length}</b> pembayaran uang masuk/seragam</li></ul></div>
+        <ul style="margin:.4rem 0 0">${semua ? `<li><b>${nSiswa}</b> data siswa</li>` : ''}<li><b>${data.pembayaran_spp.length}</b> pembayaran SPP</li><li><b>${data.pembayaran_lain.length}</b> pembayaran biaya lain</li></ul></div>
       <form autocomplete="off">
         <div class="field"><label class="req">Ketik <b>HAPUS</b> (huruf besar)</label><input name="konf" autocomplete="off" autocapitalize="characters" /></div>
         <div class="field"><label class="req">Kata sandi login Anda</label><input name="sandi" type="password" autocomplete="current-password" />
@@ -235,6 +248,7 @@ export async function render(el) {
           const hasil = await hapusData(mode, 'HAPUS', f.sandi.value);
           m.tutup();
           sukses('Selesai: ' + hasil);
+          await segarkanLayout();
         } catch (err) { gagal(err); f.sandi.value = ''; cekSiap(); }
       });
     });

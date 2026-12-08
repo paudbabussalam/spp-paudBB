@@ -16,6 +16,19 @@
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/css/style.css" />
   <script>
+    // Tombol "Pasang Aplikasi": simpan tawaran pasang dari Chrome/Edge sedini mungkin
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault(); window.__promptPasang = e; document.dispatchEvent(new Event('pasang-berubah'));
+    });
+    window.addEventListener('appinstalled', function () {
+      window.__promptPasang = null; document.dispatchEvent(new Event('pasang-berubah'));
+    });
+    // Service worker (hanya di situs https, mis. GitHub Pages) agar aplikasi bisa dipasang
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    }
+  </script>
+  <script>
     // Pakai warna, nama & logo sekolah yang tersimpan di perangkat agar tidak berkedip saat memuat
     (function () {
       try {

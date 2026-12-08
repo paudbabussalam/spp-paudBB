@@ -6,7 +6,7 @@ import { modal, gagal, sukses, denganLoading, konfirmasi } from '../lib/ui.js';
 import { libXLSX } from '../lib/libs.js';
 import { eksporExcel } from '../lib/print.js';
 import { nominalSPP } from '../lib/semester.js';
-import { multiLembaga, opsiLembaga, cocokLembaga, lembagaSiswa, namaLembaga } from '../lib/lembaga.js';
+import { multiLembaga, opsiLembaga, cocokLembaga, lembagaSiswa, namaLembaga, kelompokLembaga } from '../lib/lembaga.js';
 
 const KOLOM_IMPORT = [
   ['nama_anak', 'Nama Anak*'], ['nama_panggilan', 'Nama Panggilan'], ['jenis_kelamin', 'L/P'],
@@ -211,6 +211,11 @@ function bukaImport(p, siswaAda = []) {
       const ganda = [];
       const kunci = (o) => `${String(o.nama_anak).trim().toLowerCase()}|${String(o.nama_wali).trim().toLowerCase()}`;
       const sudahAda = new Set(siswaAda.map(kunci));
+      // nama kelompok di Excel dicocokkan tanpa membedakan huruf besar/kecil & spasi ganda
+      const normKel = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      const petaKel = new Map((p.daftar_kelompok || []).map((k) => [normKel(k), k]));
+      const batas = state.profil?.peran === 'petugas' ? state.profil?.lembaga : null;
+      const bolehKel = batas ? new Set(kelompokLembaga(batas)) : null;
       valid = [];
       rows.forEach((r, i) => {
         const o = {};
@@ -230,6 +235,12 @@ function bukaImport(p, siswaAda = []) {
         if (o.tanggal_lahir === 'INVALID') err.push('Tanggal lahir tidak valid');
         if (o.tanggal_masuk === 'INVALID') err.push('Tanggal masuk tidak valid');
         if (o.nama_anak && o.nama_anak === 'Contoh Nama Anak') err.push('Baris contoh');
+        if (o.kelompok) {
+          const resmi = petaKel.get(normKel(o.kelompok));
+          if (resmi) o.kelompok = resmi;
+          else err.push(`Kelompok "${o.kelompok}" belum terdaftar (tambahkan di Pengaturan → Kelompok & Tingkat, atau samakan penulisannya)`);
+        } else if (batas) err.push('Kelompok wajib diisi');
+        if (bolehKel && o.kelompok && !bolehKel.has(o.kelompok)) err.push(`Kelompok "${o.kelompok}" bukan milik lembaga Anda`);
         if (err.length) salah.push(`Baris ${i + 2}: ${err.join(', ')}`);
         else if (sudahAda.has(kunci(o))) ganda.push(`Baris ${i + 2}: ${o.nama_anak} (wali ${o.nama_wali}) sudah ada / dobel`);
         else { sudahAda.add(kunci(o)); valid.push(o); }

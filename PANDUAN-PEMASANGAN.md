@@ -102,10 +102,10 @@ Nama secret harus **persis** seperti di atas (huruf besar semua).
    - Kode sekolah: 2–8 huruf/angka, misalnya `TKA`. Dipakai untuk NIS (`TKA-2026-001`) dan nomor kwitansi (`KW/TKA/2026/12/0001`). Sebaiknya ditetapkan sekali di awal.
    - Klik **Simpan Data Lembaga**.
 4. **Logo Sekolah & Warna Tema**: klik **Pilih Gambar Logo**, pilih warna tema (atau tentukan warna sendiri), lalu klik **Simpan Logo & Tema**.
-5. **SPP Standar & Tahun Ajaran**: isi nominal SPP per bulan, tahun ajaran aktif, dan daftar kelompok/kelas (urut dari yang terendah, misalnya `Kelompok A, Kelompok B` atau `Kelas 1, Kelas 2, …, Kelas 6`).
+5. **SPP Standar & Tahun Ajaran**: isi nominal SPP per bulan dan tahun ajaran aktif. Lalu di **Kelompok & Tingkat**, daftarkan kelompok/kelas beserta tingkatnya (mis. `Kelompok A` tingkat 1, `Kelompok B` tingkat 2 dengan centang **Lulus di sini**). Kelas setara seperti `TK B1` dan `TK B2` diberi tingkat yang sama.
 6. **Jenis Biaya Selain SPP**: sesuaikan nominal uang masuk, seragam, dll., hapus/nonaktifkan yang tidak dipakai, atau tambah biaya baru.
 7. **Pengguna Aplikasi**: tambahkan akun untuk guru/petugas.
-   > **Satu yayasan dengan beberapa lembaga (misalnya TK dan KB)?** Isi Data Lembaga dengan identitas yayasan, tulis semua kelompok di Daftar Kelompok (mis. `KB, TK A, TK B`), lalu buat setiap lembaga di kartu **Lembaga / Unit**. Langkah lengkapnya ada di README bagian *Satu yayasan dengan beberapa lembaga*.
+   > **Satu yayasan dengan beberapa lembaga (misalnya TK dan KB)?** Isi Data Lembaga dengan identitas yayasan, daftarkan semua kelompok di **Kelompok & Tingkat** (mis. `KB` tingkat 1, `TK A` tingkat 2, `TK B` tingkat 3), lalu buat setiap lembaga di kartu **Lembaga / Unit**. Langkah lengkapnya ada di README bagian *Satu yayasan dengan beberapa lembaga*.
 8. Masukkan data siswa (Data Siswa → **Import Excel**, unduh templatenya dulu), lalu cetak kartu SPP.
 
 Selesai! 🎉 Cara pakai sehari-hari ada di **README.md**.
